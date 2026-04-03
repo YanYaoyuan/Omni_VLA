@@ -16,16 +16,16 @@ import optax
 import tqdm_loggable.auto as tqdm
 import wandb
 
-import openpi.models.model as _model
-import openpi.shared.array_typing as at
-import openpi.shared.nnx_utils as nnx_utils
-import openpi.training.checkpoints as _checkpoints
-import openpi.training.config as _config
-import openpi.training.data_loader as _data_loader
-import openpi.training.optimizer as _optimizer
-import openpi.training.sharding as sharding
-import openpi.training.utils as training_utils
-import openpi.training.weight_loaders as _weight_loaders
+import omni_vla.models.model as _model
+import omni_vla.shared.array_typing as at
+import omni_vla.shared.nnx_utils as nnx_utils
+import omni_vla.training.checkpoints as _checkpoints
+import omni_vla.training.config as _config
+import omni_vla.training.data_loader as _data_loader
+import omni_vla.training.optimizer as _optimizer
+import omni_vla.training.sharding as sharding
+import omni_vla.training.utils as training_utils
+import omni_vla.training.weight_loaders as _weight_loaders
 
 
 def init_logging():

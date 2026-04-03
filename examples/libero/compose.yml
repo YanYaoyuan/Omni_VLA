@@ -4,7 +4,7 @@ services:
   runtime:
     image: libero
     depends_on:
-      - openpi_server
+      - omni_vla_server
     build:
       context: ../..
       dockerfile: examples/libero/Dockerfile
@@ -31,8 +31,8 @@ services:
               count: 1
               capabilities: [gpu]
 
-  openpi_server:
-    image: openpi_server
+  omni_vla_server:
+    image: omni_vla_server
     build:
       context: ../..
       dockerfile: scripts/docker/serve_policy.Dockerfile
@@ -41,10 +41,10 @@ services:
     network_mode: host
     volumes:
       - $PWD:/app
-      - ${OPENPI_DATA_HOME:-~/.cache/openpi}:/openpi_assets
+      - ${OMNI_VLA_DATA_HOME:-~/.cache/omni_vla}:/omni_vla_assets
     environment:
       - SERVER_ARGS
-      - OPENPI_DATA_HOME=/openpi_assets
+      - OMNI_VLA_DATA_HOME=/omni_vla_assets
       - IS_DOCKER=true
 
     # Comment out this block if not running on a machine with GPUs.

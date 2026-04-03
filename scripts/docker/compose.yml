@@ -1,22 +1,22 @@
 # Run with:
 # docker compose -f scripts/docker/compose.yml up --build
 services:
-  openpi_server:
-    image: openpi_server
+  omni_vla_server:
+    image: omni_vla_server
     build:
       context: ../..
       dockerfile: scripts/docker/serve_policy.Dockerfile
     init: true
     tty: true
     network_mode: host
-    # Populate configured openpi data home to /openpi_assets inside the container.
+    # Populate configured omni_vla data home to /omni_vla_assets inside the container.
     # Populate aws credential inside the container.
     volumes:
       - $PWD:/app
-      - ${OPENPI_DATA_HOME:-~/.cache/openpi}:/openpi_assets
+      - ${OMNI_VLA_DATA_HOME:-~/.cache/omni_vla}:/omni_vla_assets
     environment:
       - SERVER_ARGS
-      - OPENPI_DATA_HOME=/openpi_assets
+      - OMNI_VLA_DATA_HOME=/omni_vla_assets
       - IS_DOCKER=true
 
     # Comment out this block if not running on a machine with GPUs.

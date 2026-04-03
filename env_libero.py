@@ -19,7 +19,7 @@ from libero.libero.envs import OffScreenRenderEnv
 from tqdm import tqdm
 
 #from lerobot.common.policies.smolvla.modeling_smolvla import SmolVLAPolicy
-from openpi.models_pytorch.omni_config import OmniConfig
+from omni_vla.models_pytorch.omni_config import OmniConfig
 from transformers import AutoTokenizer
 
 os.environ["TOKENIZERS_PARALLELISM"] = "false"

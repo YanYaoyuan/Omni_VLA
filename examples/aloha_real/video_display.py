@@ -1,6 +1,6 @@
 import matplotlib.pyplot as plt
 import numpy as np
-from openpi_client.runtime import subscriber as _subscriber
+from omni_vla_client.runtime import subscriber as _subscriber
 from typing_extensions import override
 
 

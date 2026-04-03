@@ -27,7 +27,7 @@ You can customize the loaded checkpoint by providing additional `SERVER_ARGS` (s
 For example:
 
 ```bash
-# To load a custom checkpoint (located in the top-level openpi/ directory):
+# To load a custom checkpoint (located in the top-level omni_vla/ directory):
 export SERVER_ARGS="--env LIBERO policy:checkpoint --policy.config pi05_libero --policy.dir ./my_custom_checkpoint"
 
 # To run the libero_10 task suite:
@@ -43,7 +43,7 @@ Terminal window 1:
 uv venv --python 3.8 examples/libero/.venv
 source examples/libero/.venv/bin/activate
 uv pip sync examples/libero/requirements.txt third_party/libero/requirements.txt --extra-index-url https://download.pytorch.org/whl/cu113 --index-strategy=unsafe-best-match
-uv pip install -e packages/openpi-client
+uv pip install -e packages/omni-vla-client
 uv pip install -e third_party/libero
 export PYTHONPATH=$PYTHONPATH:$PWD/third_party/libero
 
@@ -63,8 +63,8 @@ uv run --no-sync scripts/serve_policy.py --env LIBERO
 
 ## Results
 
-If you want to reproduce the following numbers, you can evaluate the checkpoint at `gs://openpi-assets/checkpoints/pi05_libero/`. This
-checkpoint was trained in openpi with the `pi05_libero` config.
+If you want to reproduce the following numbers, you can evaluate the checkpoint at `gs://omni-vla-assets/checkpoints/pi05_libero/`. This
+checkpoint was trained in omni_vla with the `pi05_libero` config.
 
 | Model | Libero Spatial | Libero Object | Libero Goal | Libero 10 | Average |
 |-------|---------------|---------------|-------------|-----------|---------|

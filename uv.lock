@@ -20,8 +20,8 @@ resolution-markers = [
 
 [manifest]
 members = [
-    "openpi",
-    "openpi-client",
+    "omni-vla",
+    "omni-vla-client",
 ]
 overrides = [
     { name = "ml-dtypes", specifier = "==0.4.1" },
@@ -3099,7 +3099,7 @@ wheels = [
 ]
 
 [[package]]
-name = "openpi"
+name = "omni-vla"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
@@ -3122,7 +3122,7 @@ dependencies = [
     { name = "numpy" },
     { name = "numpydantic" },
     { name = "opencv-python" },
-    { name = "openpi-client" },
+    { name = "omni-vla-client" },
     { name = "orbax-checkpoint" },
     { name = "pillow" },
     { name = "polars" },
@@ -3173,7 +3173,7 @@ requires-dist = [
     { name = "numpy", specifier = ">=1.22.4,<2.0.0" },
     { name = "numpydantic", specifier = ">=1.6.6" },
     { name = "opencv-python", specifier = ">=4.10.0.84" },
-    { name = "openpi-client", editable = "packages/openpi-client" },
+    { name = "omni-vla-client", editable = "packages/omni-vla-client" },
     { name = "orbax-checkpoint", specifier = "==0.11.13" },
     { name = "pillow", specifier = ">=11.0.0" },
     { name = "polars", specifier = ">=1.30.0" },
@@ -3205,9 +3205,9 @@ rlds = [
 ]
 
 [[package]]
-name = "openpi-client"
+name = "omni-vla-client"
 version = "0.1.0"
-source = { editable = "packages/openpi-client" }
+source = { editable = "packages/omni-vla-client" }
 dependencies = [
     { name = "dm-tree", version = "0.1.8", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.13'" },
     { name = "dm-tree", version = "0.1.9", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.13'" },

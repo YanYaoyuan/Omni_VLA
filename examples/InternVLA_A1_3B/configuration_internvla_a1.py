@@ -79,14 +79,14 @@ class QwenA1Config(PreTrainedConfig):
     dtype: str = "bfloat16"  # Options: "bfloat16", "float32"
 
     n_obs_steps: int = 1
-    chunk_size: int = 50  # Number of action steps to predict, in openpi called "action_horizon"
+    chunk_size: int = 50  # Number of action steps to predict, in omni_vla called "action_horizon"
     n_action_steps: int = 50  # Number of action steps to execute
 
     # Shorter state and action vectors will be padded to these dimensions
     max_state_dim: int = 32
     max_action_dim: int = 32
 
-    # Flow matching parameters: see openpi `PI0Pytorch`
+    # Flow matching parameters: see omni_vla `PI0Pytorch`
     num_inference_steps: int = 10  # Number of denoising steps during inference
     time_sampling_beta_alpha: float = 1.5
     time_sampling_beta_beta: float = 1.0
@@ -95,7 +95,7 @@ class QwenA1Config(PreTrainedConfig):
     min_period: float = 4e-3
     max_period: float = 4.0
 
-    image_resolution: tuple[int, int] = (224, 224)  # see openpi `preprocessing_pytorch.py`
+    image_resolution: tuple[int, int] = (224, 224)  # see omni_vla `preprocessing_pytorch.py`
 
     # Add empty images. Used to add empty cameras when no image features are present.
     empty_cameras: int = 0
@@ -115,21 +115,21 @@ class QwenA1Config(PreTrainedConfig):
     compile_mode: str = "max-autotune"  # Torch compile mode
     device: str | None = None  # Device to use for the model (None = auto-detect)
 
-    # Optimizer settings: see openpi `AdamW``
-    optimizer_lr: float = 2.5e-5  # see openpi `CosineDecaySchedule: peak_lr`
+    # Optimizer settings: see omni_vla `AdamW``
+    optimizer_lr: float = 2.5e-5  # see omni_vla `CosineDecaySchedule: peak_lr`
     optimizer_betas: tuple[float, float] = (0.9, 0.95)
     optimizer_eps: float = 1e-8
     optimizer_weight_decay: float = 0.01
     optimizer_grad_clip_norm: float = 1.0
 
-    # Scheduler settings: see openpi `CosineDecaySchedule`
+    # Scheduler settings: see omni_vla `CosineDecaySchedule`
     # Note: These will auto-scale if --steps < scheduler_decay_steps
     # For example, --steps=3000 will scale warmup to 100 and decay to 3000
     scheduler_warmup_steps: int = 1_000
     scheduler_decay_steps: int = 30_000
     scheduler_decay_lr: float = 2.5e-6
 
-    tokenizer_max_length: int = 48  # see openpi `__post_init__`
+    tokenizer_max_length: int = 48  # see omni_vla `__post_init__`
 
     freeze_vision_encoder: bool = False
     train_expert_only: bool = False

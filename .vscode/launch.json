@@ -2,7 +2,7 @@
   "version": "0.2.0",
   "configurations": [
   {
-    "name": "Python: openpi train_test.py (FIXED)",
+    "name": "Python: omni_vla train_test.py (FIXED)",
     "type": "python",
     "request": "launch",
     "python": "/root/robot/Omni_VLA/.venv/bin/python",

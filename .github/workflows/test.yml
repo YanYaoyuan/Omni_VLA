@@ -7,7 +7,7 @@ on:
 jobs:
   run_tests:
     name: Run Tests
-    runs-on: openpi-verylarge
+    runs-on: omni_vla-verylarge
     env:
       GIT_LFS_SKIP_SMUDGE: true
     steps:

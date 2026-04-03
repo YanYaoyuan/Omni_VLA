@@ -25,7 +25,7 @@ Terminal window 1:
 uv venv --python 3.10 examples/aloha_real/.venv
 source examples/aloha_real/.venv/bin/activate
 uv pip sync examples/aloha_real/requirements.txt
-uv pip install -e packages/openpi-client
+uv pip install -e packages/omni-vla-client
 
 # Run the robot
 python -m examples.aloha_real.main
@@ -57,7 +57,7 @@ While we’ve found the policies to work in unseen conditions across multiple AL
 
 This task involves the robot taking two pieces of toast out of a toaster and placing them on a plate.
 
-- **Checkpoint path**: `gs://openpi-assets/checkpoints/pi0_base`
+- **Checkpoint path**: `gs://omni-vla-assets/checkpoints/pi0_base`
 - **Prompt**: "take the toast out of the toaster"
 - **Objects needed**: Two pieces of toast, a plate, and a standard toaster.
 - **Object Distribution**:
@@ -78,7 +78,7 @@ This task involves the robot taking two pieces of toast out of a toaster and pla
 
 This task involves folding a small towel (e.g., roughly the size of a hand towel) into eighths.
 
-- **Checkpoint path**: `gs://openpi-assets/checkpoints/pi0_aloha_towel`
+- **Checkpoint path**: `gs://omni-vla-assets/checkpoints/pi0_aloha_towel`
 - **Prompt**: "fold the towel"
 - **Object Distribution**:
   - Works on towels of varying solid colors
@@ -95,7 +95,7 @@ This task involves folding a small towel (e.g., roughly the size of a hand towel
 
 This task involves opening a tupperware filled with food and pouring the contents onto a plate.
 
-- **Checkpoint path**: `gs://openpi-assets/checkpoints/pi0_aloha_tupperware`
+- **Checkpoint path**: `gs://omni-vla-assets/checkpoints/pi0_aloha_tupperware`
 - **Prompt**: "open the tupperware and put the food on the plate"
 - **Objects needed**: Tupperware, food (or food-like items), and a plate.
 - **Object Distribution**:
@@ -121,6 +121,6 @@ This task involves opening a tupperware filled with food and pouring the content
 
 2. Define a training config that uses the custom dataset.
 
-    We provide the [pi0_aloha_pen_uncap config](../../src/openpi/training/config.py) as an example. You should refer to the root [README](../../README.md) for how to run training with the new config.
+    We provide the [pi0_aloha_pen_uncap config](../../src/omni_vla/training/config.py) as an example. You should refer to the root [README](../../README.md) for how to run training with the new config.
 
 IMPORTANT: Our base checkpoint includes normalization stats from various common robot configurations. When fine-tuning a base checkpoint with a custom dataset from one of these configurations, we recommend using the corresponding normalization stats provided in the base checkpoint. In the example, this is done by specifying the trossen asset_id and a path to the pretrained checkpoint’s asset directory within the AssetsConfig.

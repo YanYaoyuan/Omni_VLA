@@ -1,8 +1,8 @@
 import gym_aloha  # noqa: F401
 import gymnasium
 import numpy as np
-from openpi_client import image_tools
-from openpi_client.runtime import environment as _environment
+from omni_vla_client import image_tools
+from omni_vla_client.runtime import environment as _environment
 from typing_extensions import override
 
 

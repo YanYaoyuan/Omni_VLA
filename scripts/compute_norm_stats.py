@@ -9,11 +9,11 @@ import numpy as np
 import tqdm
 import tyro
 
-import openpi.models.model as _model
-import openpi.shared.normalize as normalize
-import openpi.training.config as _config
-import openpi.training.data_loader as _data_loader
-import openpi.transforms as transforms
+import omni_vla.models.model as _model
+import omni_vla.shared.normalize as normalize
+import omni_vla.training.config as _config
+import omni_vla.training.data_loader as _data_loader
+import omni_vla.transforms as transforms
 
 
 class RemoveStrings(transforms.DataTransformFn):

@@ -40,7 +40,7 @@ from lerobot.utils.constants import (
     OBS_STATE,
     OBS_PREFIX, 
     OBS_IMAGES, 
-    OPENPI_ATTENTION_MASK_VALUE,
+    OMNI_VLA_ATTENTION_MASK_VALUE,
 )
 
 
@@ -57,7 +57,7 @@ def get_safe_dtype(target_dtype, device_type):
     return target_dtype
 
 
-def create_sinusoidal_pos_embedding(  # see openpi `create_sinusoidal_pos_embedding` (exact copy)
+def create_sinusoidal_pos_embedding(  # see omni_vla `create_sinusoidal_pos_embedding` (exact copy)
     time: torch.Tensor, dimension: int, min_period: float, max_period: float, device="cpu"
 ) -> Tensor:
     """Computes sine-cosine positional embedding vectors for scalar positions."""
@@ -77,14 +77,14 @@ def create_sinusoidal_pos_embedding(  # see openpi `create_sinusoidal_pos_embedd
     return torch.cat([torch.sin(sin_input), torch.cos(sin_input)], dim=1)
 
 
-def sample_beta(alpha, beta, bsize, device):  # see openpi `sample_beta` (exact copy)
+def sample_beta(alpha, beta, bsize, device):  # see omni_vla `sample_beta` (exact copy)
     alpha_t = torch.as_tensor(alpha, dtype=torch.float32, device=device)
     beta_t = torch.as_tensor(beta, dtype=torch.float32, device=device)
     dist = torch.distributions.Beta(alpha_t, beta_t)
     return dist.sample((bsize,))
 
 
-def make_att_2d_masks(pad_masks, att_masks):  # see openpi `make_att_2d_masks` (exact copy)
+def make_att_2d_masks(pad_masks, att_masks):  # see omni_vla `make_att_2d_masks` (exact copy)
     """Copied from big_vision.
 
     Tokens can attend to valid inputs tokens which have a cumulative mask_ar
@@ -214,7 +214,7 @@ class QwenConfig:
         self.num_key_value_heads = num_key_value_heads
 
 
-def get_qwen_config(variant: str) -> QwenConfig:  # see openpi `gemma.py: get_config`
+def get_qwen_config(variant: str) -> QwenConfig:  # see omni_vla `gemma.py: get_config`
     """Returns config for specified gemma variant."""
     num_hidden_layers = int(variant.split('_')[-1][:-1])  # pattern: qwen3_vl_28l or qwen3_xxl
     if variant.startswith("qwen3_vl"):
@@ -566,7 +566,7 @@ class QwenA1(nn.Module):
     def _prepare_attention_masks_4d(self, att_2d_masks):
         """Helper method to prepare 4D attention masks for transformer."""
         att_2d_masks_4d = att_2d_masks[:, None, :, :]
-        return torch.where(att_2d_masks_4d, 0.0, OPENPI_ATTENTION_MASK_VALUE)
+        return torch.where(att_2d_masks_4d, 0.0, OMNI_VLA_ATTENTION_MASK_VALUE)
 
     def sample_noise(self, shape, device):
         return torch.normal(
@@ -805,7 +805,7 @@ class QwenA1(nn.Module):
 
         return loss_action, loss_gen
 
-    @torch.no_grad()  # see openpi `sample_actions` (slightly adapted)
+    @torch.no_grad()  # see omni_vla `sample_actions` (slightly adapted)
     def sample_actions(
         self, images, img_masks, pixel_values, image_grid_thw, lang_tokens, lang_masks, state, noise=None, num_steps=None, decode_image=False
     ) -> Tensor:

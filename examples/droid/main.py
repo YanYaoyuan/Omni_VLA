@@ -9,8 +9,8 @@ import signal
 import time
 from moviepy.editor import ImageSequenceClip
 import numpy as np
-from openpi_client import image_tools
-from openpi_client import websocket_client_policy
+from omni_vla_client import image_tools
+from omni_vla_client import websocket_client_policy
 import pandas as pd
 from PIL import Image
 from droid.robot_env import RobotEnv
@@ -44,7 +44,7 @@ class Args:
     # Remote server parameters
     remote_host: str = "0.0.0.0"  # point this to the IP address of the policy server, e.g., "192.168.1.100"
     remote_port: int = (
-        8000  # point this to the port of the policy server, default server port for openpi servers is 8000
+        8000  # point this to the port of the policy server, default server port for omni_vla servers is 8000
     )
 
 

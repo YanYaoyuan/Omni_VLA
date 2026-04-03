@@ -5,10 +5,10 @@ import socket
 
 import tyro
 
-from openpi.policies import policy as _policy
-from openpi.policies import policy_config as _policy_config
-from openpi.serving import websocket_policy_server
-from openpi.training import config as _config
+from omni_vla.policies import policy as _policy
+from omni_vla.policies import policy_config as _policy_config
+from omni_vla.serving import websocket_policy_server
+from omni_vla.training import config as _config
 
 
 class EnvMode(enum.Enum):
@@ -59,19 +59,19 @@ class Args:
 DEFAULT_CHECKPOINT: dict[EnvMode, Checkpoint] = {
     EnvMode.ALOHA: Checkpoint(
         config="pi05_aloha",
-        dir="gs://openpi-assets/checkpoints/pi05_base",
+        dir="gs://omni-vla-assets/checkpoints/pi05_base",
     ),
     EnvMode.ALOHA_SIM: Checkpoint(
         config="pi0_aloha_sim",
-        dir="gs://openpi-assets/checkpoints/pi0_aloha_sim",
+        dir="gs://omni-vla-assets/checkpoints/pi0_aloha_sim",
     ),
     EnvMode.DROID: Checkpoint(
         config="pi05_droid",
-        dir="gs://openpi-assets/checkpoints/pi05_droid",
+        dir="gs://omni-vla-assets/checkpoints/pi05_droid",
     ),
     EnvMode.LIBERO: Checkpoint(
         config="pi05_libero",
-        dir="gs://openpi-assets/checkpoints/pi05_libero",
+        dir="gs://omni-vla-assets/checkpoints/pi05_libero",
     ),
     EnvMode.LIBERO: Checkpoint(
         config="omni_libero",

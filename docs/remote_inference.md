@@ -1,7 +1,7 @@
 
-# Running openpi models remotely
+# Running omni_vla models remotely
 
-We provide utilities for running openpi models remotely. This is useful for running inference on more powerful GPUs off-robot, and also helps keep the robot and policy environments separate (and e.g. avoid dependency hell with robot software).
+We provide utilities for running omni_vla models remotely. This is useful for running inference on more powerful GPUs off-robot, and also helps keep the robot and policy environments separate (and e.g. avoid dependency hell with robot software).
 
 ## Starting a remote policy server
 
@@ -14,7 +14,7 @@ uv run --no-sync scripts/serve_policy.py --env=[DROID | ALOHA | LIBERO]
 The `env` argument specifies which $\pi_0$ checkpoint should be loaded. Under the hood, this script will execute a command like the following, which you can use to start a policy server, e.g. for checkpoints you trained yourself (here an example for the DROID environment):
 
 ```bash
-uv run --no-sync scripts/serve_policy.py policy:checkpoint --policy.config=pi0_fast_droid --policy.dir=gs://openpi-assets/checkpoints/pi0_fast_droid
+uv run --no-sync scripts/serve_policy.py policy:checkpoint --policy.config=pi0_fast_droid --policy.dir=gs://omni-vla-assets/checkpoints/pi0_fast_droid
 ```
 
 This will start a policy server that will serve the policy specified by the `config` and `dir` arguments. The policy will be served on the specified port (default: 8000).
@@ -23,18 +23,18 @@ This will start a policy server that will serve the policy specified by the `con
 
 We provide a client utility with minimal dependencies that you can easily embed into any robot codebase.
 
-First, install the `openpi-client` package in your robot environment:
+First, install the `omni-vla-client` package in your robot environment:
 
 ```bash
-cd $OPENPI_ROOT/packages/openpi-client
+cd $OMNI_VLA_ROOT/packages/omni-vla-client
 pip install -e .
 ```
 
 Then, you can use the client to query the remote policy server from your robot code. Here's an example of how to do this:
 
 ```python
-from openpi_client import image_tools
-from openpi_client import websocket_client_policy
+from omni_vla_client import image_tools
+from omni_vla_client import websocket_client_policy
 
 # Outside of episode loop, initialize the policy client.
 # Point to the host and port of the policy server (localhost and 8000 are the defaults).

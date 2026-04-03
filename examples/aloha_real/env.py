@@ -1,8 +1,8 @@
 from typing import List, Optional  # noqa: UP035
 
 import einops
-from openpi_client import image_tools
-from openpi_client.runtime import environment as _environment
+from omni_vla_client import image_tools
+from omni_vla_client.runtime import environment as _environment
 from typing_extensions import override
 
 from examples.aloha_real import real_env as _real_env

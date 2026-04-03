@@ -2,7 +2,7 @@
 PyTorch training entrypoint for PI0/PI05 with multi-GPU and multi-node (DDP) support.
 This script mirrors the behavior of the JAX trainer (`scripts/train.py`) but runs
 entirely in PyTorch using the `PI0Pytorch` model and your existing config/data
-pipeline from `src/openpi/training/config.py` and `src/openpi/training/data_loader.py`.
+pipeline from `src/omni_vla/training/config.py` and `src/omni_vla/training/data_loader.py`.
 
 Usage
 Single GPU:
@@ -40,31 +40,31 @@ import torch.nn.parallel
 import tqdm
 import wandb
 
-import openpi.models.pi0_config
-import openpi.models_pytorch.g2vlm_pi0_pytorch
-import openpi.shared.normalize as _normalize
-import openpi.training.config as _config
-import openpi.training.data_loader as _data
-from openpi.vlm_expert.dinov2_with_registers.configuration_dinov2_with_registers import Dinov2WithRegistersConfig
-from openpi.vlm_expert.dinov2_with_registers.modeling_dinov2_with_registers import Dinov2WithRegistersModel
-from openpi.vlm_expert.g2vlm.g2vlm import G2VLM
-from openpi.vlm_expert.g2vlm.g2vlm import G2VLMConfig
-from openpi.vlm_expert.g2vlm.qwen2vl import Qwen2VLForCausalLM
-from openpi.vlm_expert.qwen2.tokenization_qwen2 import Qwen2Tokenizer
-from openpi.vlm_expert.qwen2vl.configuration_qwen2_vl import Qwen2VLConfig
-from openpi.vlm_expert.qwen2vl.configuration_qwen2_vl import Qwen2VLVisionConfig
-from openpi.vlm_expert.qwen2vl.modeling_qwen2_vl import Qwen2VisionTransformerPretrainedModel
-from openpi.models_pytorch.omni_vla import OmniVLA
+import omni_vla.models.pi0_config
+import omni_vla.models_pytorch.g2vlm_pi0_pytorch
+import omni_vla.shared.normalize as _normalize
+import omni_vla.training.config as _config
+import omni_vla.training.data_loader as _data
+from omni_vla.vlm_expert.dinov2_with_registers.configuration_dinov2_with_registers import Dinov2WithRegistersConfig
+from omni_vla.vlm_expert.dinov2_with_registers.modeling_dinov2_with_registers import Dinov2WithRegistersModel
+from omni_vla.vlm_expert.g2vlm.g2vlm import G2VLM
+from omni_vla.vlm_expert.g2vlm.g2vlm import G2VLMConfig
+from omni_vla.vlm_expert.g2vlm.qwen2vl import Qwen2VLForCausalLM
+from omni_vla.vlm_expert.qwen2.tokenization_qwen2 import Qwen2Tokenizer
+from omni_vla.vlm_expert.qwen2vl.configuration_qwen2_vl import Qwen2VLConfig
+from omni_vla.vlm_expert.qwen2vl.configuration_qwen2_vl import Qwen2VLVisionConfig
+from omni_vla.vlm_expert.qwen2vl.modeling_qwen2_vl import Qwen2VisionTransformerPretrainedModel
+from omni_vla.models_pytorch.omni_vla import OmniVLA
 
-from openpi.data_vlm.data_utils import add_special_tokens
-from openpi.data_vlm.transforms import QwenVL2ImageTransform
-from openpi.data_vlm.transforms import ImageTransform, InternVLImageTransform, QwenVL2ImageTransform
-from openpi.data_vlm.transforms_vggt import DinoImageTransform, DinoImageNormalizeTransform
+from omni_vla.data_vlm.data_utils import add_special_tokens
+from omni_vla.data_vlm.transforms import QwenVL2ImageTransform
+from omni_vla.data_vlm.transforms import ImageTransform, InternVLImageTransform, QwenVL2ImageTransform
+from omni_vla.data_vlm.transforms_vggt import DinoImageTransform, DinoImageNormalizeTransform
 from safetensors.torch import load_file
 
-from openpi.vlm_expert.qwen2vl.modeling_qwen2_vl import Qwen2VisionTransformerPretrainedModel
-from openpi.vlm_expert.g2vlm.qwen2vl import Qwen2VLForCausalLM
-from openpi.vlm_expert.qwen2vl.configuration_qwen2_vl import Qwen2VLVisionConfig
+from omni_vla.vlm_expert.qwen2vl.modeling_qwen2_vl import Qwen2VisionTransformerPretrainedModel
+from omni_vla.vlm_expert.g2vlm.qwen2vl import Qwen2VLForCausalLM
+from omni_vla.vlm_expert.qwen2vl.configuration_qwen2_vl import Qwen2VLVisionConfig
 
 
 
@@ -599,9 +599,9 @@ def train_loop(config: _config.TrainConfig):
 
     # Build model
 
-    # if not isinstance(config.model, openpi.models.pi0_config.Pi0Config):
+    # if not isinstance(config.model, omni_vla.models.pi0_config.Pi0Config):
     #     # Convert dataclass to Pi0Config if needed
-    #     model_cfg = openpi.models.pi0_config.Pi0Config(
+    #     model_cfg = omni_vla.models.pi0_config.Pi0Config(
     #         dtype=config.pytorch_training_precision,
     #         action_dim=config.model.action_dim,
     #         action_horizon=config.model.action_horizon,
@@ -615,7 +615,7 @@ def train_loop(config: _config.TrainConfig):
     #     # Update dtype to match pytorch_training_precision
     #     object.__setattr__(model_cfg, "dtype", config.pytorch_training_precision)
 
-    # model = openpi.models_pytorch.omni(OmniConfig=model_cfg).to(device)
+    # model = omni_vla.models_pytorch.omni(OmniConfig=model_cfg).to(device)
 
     torch.cuda.set_device(local_rank)
     device = torch.device("cuda", local_rank)
@@ -632,7 +632,7 @@ def train_loop(config: _config.TrainConfig):
         vlm_config = G2VLMConfig()
         vlm_config.weight_path = None
     
-    # model = openpi.models_pytorch.omni.OMNIPytorch(config=model_cfg, g2config=vlm_config).to(device)
+    # model = omni_vla.models_pytorch.omni.OMNIPytorch(config=model_cfg, g2config=vlm_config).to(device)
     # g2_model, tokenizer, new_token_ids , vit_image_transform, dino_transform = load_model_and_tokenizer(config.pytorch_weight_path)
     g2_model_path = config.pytorch_weight_path
     g2_model_path = '/home/user/robot/model/G2VLM-2B-MoT'

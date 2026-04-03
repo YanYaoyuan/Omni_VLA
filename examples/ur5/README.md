@@ -2,7 +2,7 @@
 
 Below we provide an outline of how to implement the key components mentioned in the "Finetune on your data" section of the [README](../README.md) for finetuning on UR5 datasets.
 
-First, we will define the `UR5Inputs` and `UR5Outputs` classes, which map the UR5 environment to the model and vice versa. Check the corresponding files in `src/openpi/policies/libero_policy.py` for comments explaining each line.
+First, we will define the `UR5Inputs` and `UR5Outputs` classes, which map the UR5 environment to the model and vice versa. Check the corresponding files in `src/omni_vla/policies/libero_policy.py` for comments explaining each line.
 
 ```python
 
@@ -57,7 +57,7 @@ class UR5Outputs(transforms.DataTransformFn):
 
 ```
 
-Next, we will define the `UR5DataConfig` class, which defines how to process raw UR5 data from LeRobot dataset for training. For a full example, see the `LeRobotLiberoDataConfig` config in the [training config file](https://github.com/physical-intelligence/openpi/blob/main/src/openpi/training/config.py).
+Next, we will define the `UR5DataConfig` class, which defines how to process raw UR5 data from LeRobot dataset for training. For a full example, see the `LeRobotLiberoDataConfig` config in the [training config file](https://github.com/physical-intelligence/omni_vla/blob/main/src/omni_vla/training/config.py).
 
 ```python
 
@@ -109,7 +109,7 @@ class LeRobotUR5DataConfig(DataConfigFactory):
 
 ```
 
-Finally, we define the TrainConfig for our UR5 dataset. Here, we define a config for fine-tuning pi0 on our UR5 dataset. See the [training config file](https://github.com/physical-intelligence/openpi/blob/main/src/openpi/training/config.py) for more examples, e.g. for pi0-FAST or for LoRA fine-tuning.
+Finally, we define the TrainConfig for our UR5 dataset. Here, we define a config for fine-tuning pi0 on our UR5 dataset. See the [training config file](https://github.com/physical-intelligence/omni_vla/blob/main/src/omni_vla/training/config.py) for more examples, e.g. for pi0-FAST or for LoRA fine-tuning.
 
 ```python
 TrainConfig(
@@ -121,7 +121,7 @@ TrainConfig(
         # Reloading normalization stats can help transfer pre-trained models to new environments.
         # See the [norm_stats.md](../docs/norm_stats.md) file for more details.
         assets=AssetsConfig(
-            assets_dir="gs://openpi-assets/checkpoints/pi0_base/assets",
+            assets_dir="gs://omni-vla-assets/checkpoints/pi0_base/assets",
             asset_id="ur5e",
         ),
         base_config=DataConfig(
@@ -131,7 +131,7 @@ TrainConfig(
         ),
     ),
     # Load the pi0 base model checkpoint.
-    weight_loader=weight_loaders.CheckpointWeightLoader("gs://openpi-assets/checkpoints/pi0_base/params"),
+    weight_loader=weight_loaders.CheckpointWeightLoader("gs://omni-vla-assets/checkpoints/pi0_base/params"),
     num_train_steps=30_000,
 )
 ```
