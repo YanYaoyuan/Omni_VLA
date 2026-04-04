@@ -11,8 +11,6 @@ from transformers.models.gemma import modeling_gemma
 from safetensors.torch import load_file
 
 from omni_vla.vggt.models.vggt import VGGT
-from omni_vla.vlm_expert.dinov2_with_registers.modeling_dinov2_with_registers import Dinov2WithRegistersModel
-from omni_vla.vlm_expert.dinov2_with_registers.modular_dinov2_with_registers import Dinov2WithRegistersConfig
 
 import os
 
@@ -170,63 +168,6 @@ class VLMWithSpatialActionExpertModel(
 
         self.reasoning_expert = PaliGemmaForConditionalGeneration(config=vlm_config_hf)
 
-        # 2. Load local weights
-        state_dict = load_file(MODEL_PATH, device = "cpu")
-
-        # Full search of all keys to see if they contain VLM
-        vlm_keys = [k for k in state_dict.keys() if "paligemma_with_expert.paligemma" in k]
-
-        print(f"Found {len(vlm_keys)} keys for reasoning_expert:")
-        for k in vlm_keys:
-            print(k)
-
-        paligemma_state_raw = {
-            k.replace("paligemma_with_expert.paligemma.", "", 1): v
-            for k, v in state_dict.items()
-            if k.startswith("paligemma_with_expert.paligemma.")
-        }
-
-        gemma_state = {
-            k.replace("paligemma_with_expert.gemma_expert.", "", 1): v
-            for k, v in state_dict.items()
-            if k.startswith("paligemma_with_expert.gemma_expert.")
-        }
-
-        # Checkpoint uses custom transformers, key hierarchy is different from standard HF, mapping is needed:
-        #   checkpoint:  model.language_model.layers.X.xxx  →  HF:  language_model.model.layers.X.xxx
-        #   checkpoint:  model.vision_tower.xxx             →  HF:  vision_tower.xxx
-        #   checkpoint:  model.multi_modal_projector.xxx    →  HF:  multi_modal_projector.xxx
-        #   checkpoint:  lm_head.weight                     →  HF:  language_model.lm_head.weight
-        def _remap_paligemma_key(key: str) -> str:
-            if key.startswith("model.language_model."):
-                # model.language_model.layers.X.xxx -> language_model.model.layers.X.xxx
-                return "language_model.model." + key[len("model.language_model."):]
-            elif key.startswith("model.vision_tower."):
-                # model.vision_tower.xxx -> vision_tower.xxx
-                return key[len("model."):]
-            elif key.startswith("model.multi_modal_projector."):
-                # model.multi_modal_projector.xxx -> multi_modal_projector.xxx
-                return key[len("model."):]
-            elif key == "lm_head.weight":
-                return "language_model.lm_head.weight"
-            elif key.startswith("model."):
-                # Fallback processing for other model.xxx
-                return key[len("model."):]
-            return key
-
-        paligemma_state = {
-            _remap_paligemma_key(k): v for k, v in paligemma_state_raw.items()
-        }
-
-        missing_keys, unexpected_keys = self.reasoning_expert.load_state_dict(
-            paligemma_state,
-            strict=False
-        )
-
-        print(f"Loaded reasoning_expert: {len(paligemma_state)} params")
-        print("Missing keys:", missing_keys[:20])
-        print("Unexpected keys:", unexpected_keys[:20])
-
 
         "Spatial expert config"
         spatial_expert_config_hf = CONFIG_MAPPING["gemma"](
@@ -250,14 +191,7 @@ class VLMWithSpatialActionExpertModel(
                                     enable_track=False,
                                     feature_only=True,
                                 )
-        state_dict_vggt = load_file(VGGT_PRETRAINED_PATH, device="cpu")
-        missing, unexpected = self.vggt_encoder.load_state_dict(
-            state_dict_vggt,
-            strict=False
-        )
 
-        print("VGGT missing:", missing)
-        print("VGGT unexpected:", unexpected)
         # self.spatial_projector = nn.Linear(768, spatial_expert_config_hf.width)
         self.spatial_expert = GemmaForCausalLM(config=spatial_expert_config_hf)
 

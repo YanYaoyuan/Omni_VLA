@@ -11,12 +11,9 @@ import torch.nn.functional as F
 import torch._dynamo
 
 import omni_vla.models.gemma as _gemma
-from omni_vla.models_pytorch.g2vlm_pi0_pytorch import G2VLMWithActorExpertModel
-from omni_vla.models_pytorch.gemma_pytorch import PaliGemmaWithExpertModel
 import omni_vla.models_pytorch.preprocessing_pytorch as _preprocessing
 from omni_vla.models_pytorch.vlm_with_spatial import VLMWithSpatialActionExpertModel
 from omni_vla.vggt.models.vggt import VGGT
-from omni_vla.vlm_expert.g2vlm.g2vlm import G2VLMConfig
 from omni_vla.models.pi0_config import Pi0Config
 from omni_vla.models_pytorch.omni_config import OmniConfig
 from transformers.cache_utils import DynamicCache
