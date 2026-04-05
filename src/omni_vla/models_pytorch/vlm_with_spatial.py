@@ -59,7 +59,7 @@ def compute_layer_complete(
     value_states = torch.cat(value_states, dim=2)
     
     # reasoning_expert.language_model is GemmaForCausalLM, requires .model.rotary_emb
-    cos, sin = reasoning_expert.language_model.model.rotary_emb(query_states, position_ids)
+    cos, sin = reasoning_expert.language_model.rotary_emb(query_states, position_ids)
 
     # seq_len = query_states.shape[2]
 
@@ -91,10 +91,10 @@ def compute_layer_complete(
     )
     batch_size = query_states.shape[0]
     # reasoning_expert.language_model is GemmaForCausalLM, requires .model.layers
-    scaling = reasoning_expert.language_model.model.layers[layer_idx].self_attn.scaling
+    scaling = reasoning_expert.language_model.layers[layer_idx].self_attn.scaling
     # Attention computation
     att_output, _ = modeling_gemma.eager_attention_forward(
-        reasoning_expert.language_model.model.layers[layer_idx].self_attn,
+        reasoning_expert.language_model.layers[layer_idx].self_attn,
         query_states,
         key_states,
         value_states,
@@ -102,8 +102,8 @@ def compute_layer_complete(
         scaling,
     )
     # Get head_dim from the current layer, not from the model
-    head_dim = reasoning_expert.language_model.model.layers[layer_idx].self_attn.head_dim
-    num_attention_heads = reasoning_expert.language_model.model.layers[layer_idx].self_attn.config.num_attention_heads
+    head_dim = reasoning_expert.language_model.layers[layer_idx].self_attn.head_dim
+    num_attention_heads = reasoning_expert.language_model.layers[layer_idx].self_attn.config.num_attention_heads
     att_output = att_output.reshape(batch_size, -1, 1 * num_attention_heads * head_dim)
     # Process layer outputs
     outputs_embeds = []

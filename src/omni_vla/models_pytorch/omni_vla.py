@@ -574,7 +574,7 @@ class OmniVLA(nn.Module):
         suffix_embs, suffix_pad_masks, suffix_att_masks = self.embed_suffix(state, x_t, time)
 
         if (
-            self.reasoning_spatial_expert.reasoning_expert.language_model.model.layers[0].self_attn.q_proj.weight.dtype
+            self.reasoning_spatial_expert.reasoning_expert.language_model.layers[0].self_attn.q_proj.weight.dtype
             == torch.bfloat16
         ):
             suffix_embs = suffix_embs.to(dtype=torch.bfloat16)
@@ -753,7 +753,7 @@ class OmniVLA(nn.Module):
 
         # Dtype processing consistent with the training phase
         if (
-            self.reasoning_spatial_expert.reasoning_expert.language_model.model.layers[
+            self.reasoning_spatial_expert.reasoning_expert.language_model.layers[
                 0
             ].self_attn.q_proj.weight.dtype
             == torch.bfloat16
