@@ -605,6 +605,8 @@ class OmniVLA(nn.Module):
         )
 
         # Step length temporarily set, can be changed to dynamic configuration later
+        if isinstance(suffix_out, (tuple, list)):
+            suffix_out = suffix_out[0]
         suffix_out = suffix_out[:, -self.action_horizon :]
         suffix_out = suffix_out.to(dtype=torch.float32)
 

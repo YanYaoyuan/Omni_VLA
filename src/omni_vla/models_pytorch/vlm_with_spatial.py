@@ -18,13 +18,20 @@ import os
 def compute_layer_complete(
     layer_idx, inputs_embeds, attention_mask, position_ids, reasoning_expert, spatial_expert, action_expert
 ):
-    models = [reasoning_expert.language_model, spatial_expert, action_expert]
+    models = [reasoning_expert, spatial_expert, action_expert]
     query_states = []
     key_states = []
     value_states = []
+    
+    print("Models 1 TYPE =", type(models[0]))
+    print("Models 1 DIR  =", dir(models[0])[:20])  # 看它有哪些属性
+    print("Models 2 TYPE =", type(models[1]))
+    print("Models 2 DIR  =", dir(models[1])[:20])  # 看它有哪些属性
+    print("Models 3 TYPE =", type(models[2]))
+    print("Models 3 DIR  =", dir(models[2])[:20])  # 看它有哪些属性
 
     # for i, hidden_states in enumerate(inputs_embeds):
-    #     layer = models[i].model.layers[layer_idx]
+    #     layer = models[i].layers[layer_idx]
     #     hidden_states = layer.input_layernorm(hidden_states)  # noqa: PLW2901
     #     input_shape = hidden_states.shape[:-1]
     #     hidden_shape = (*input_shape, -1, layer.self_attn.head_dim)
@@ -40,9 +47,23 @@ def compute_layer_complete(
     #     key_states.append(key_state)
     #     value_states.append(value_state)
     for i, hidden_states in enumerate(inputs_embeds):
+        
+         # ======================== 自动兼容所有模型 ========================
+        if hasattr(models[i], 'language_model'):
+            # PaliGemma 路径
+            layer = models[i].language_model.layers[layer_idx]
+        elif hasattr(models[i], 'model'):
+            # GemmaForCausalLM 路径
+            layer = models[i].model.layers[layer_idx]
+        else:
+            # 普通 GemmaModel 路径
+            layer = models[i].layers[layer_idx]
         # All models are GemmaForCausalLM, require .model.layers
-        layer = models[i].model.layers[layer_idx]
+        # layer = models[i].model.layers[layer_idx]
         hidden_states = layer.input_layernorm(hidden_states)  # noqa: PLW2901
+        
+        if isinstance(hidden_states, (tuple, list)):
+            hidden_states = hidden_states[0]
 
         input_shape = hidden_states.shape[:-1]
         hidden_shape = (*input_shape, -1, layer.self_attn.head_dim)
@@ -63,28 +84,8 @@ def compute_layer_complete(
 
     # seq_len = query_states.shape[2]
 
-    # # How to generate 1650 length???
-    # max_rotary_len = 1635
-    # query_states = query_states[:, :, :max_rotary_len, :]
-    # key_states   = key_states[:, :, :max_rotary_len, :]
-    # value_states = value_states[:, :, :max_rotary_len, :]
-    # seq_len = query_states.shape[2]
-
-    # dummy_tensor = torch.zeros(
-    #     query_states.shape[0],
-    #     seq_len,
-    #     query_states.shape[-1],
-    #     device=query_states.device,
-    #     dtype=query_states.dtype,
-    # )
 
 
-    # cos, sin = reasoning_expert.language_model.model.rotary_emb(dummy_tensor, position_ids)
-    # cos, sin = reasoning_expert.get_rotary_embedding(seq_len)
-
-    # ⚠ Ensure length aligns with Q/K
-    # cos = cos[:, :seq_len, :]
-    # sin = sin[:, :seq_len, :]
     
     query_states, key_states = modeling_gemma.apply_rotary_pos_emb(
         query_states, key_states, cos, sin, unsqueeze_dim=1
@@ -110,7 +111,16 @@ def compute_layer_complete(
     start_pos = 0
     for i, hidden_states in enumerate(inputs_embeds):
         # All models are GemmaForCausalLM, require .model.layers
-        layer = models[i].model.layers[layer_idx]
+        if hasattr(models[i], 'language_model'):
+            # PaliGemma 路径
+            layer = models[i].language_model.layers[layer_idx]
+        elif hasattr(models[i], 'model'):
+            # GemmaForCausalLM 路径
+            layer = models[i].model.layers[layer_idx]
+        else:
+            # 普通 GemmaModel 路径
+            layer = models[i].layers[layer_idx]
+        # layer = models[i].model.layers[layer_idx]
         end_pos = start_pos + hidden_states.shape[1]
         if att_output.dtype != layer.self_attn.o_proj.weight.dtype:
             att_output = att_output.to(layer.self_attn.o_proj.weight.dtype)
@@ -123,7 +133,7 @@ def compute_layer_complete(
         out_emb = layer.post_attention_layernorm(out_emb)
         # Convert to bfloat16 if the next layer (mlp) uses bfloat16
         if layer.mlp.up_proj.weight.dtype == torch.bfloat16:
-            out_emb = out_emb.to(dtype=torch.bfloat16)
+            out_emb = out_emb[0].to(dtype=torch.bfloat16) if isinstance(out_emb, (tuple, list)) else out_emb.to(dtype=torch.bfloat16)
         out_emb = layer.mlp(out_emb)
         # second residual
         out_emb = out_emb + after_first_residual
@@ -292,12 +302,12 @@ class VLMWithSpatialActionExpertModel(
             middle_output = None
             suffix_output = suffix_output.hidden_states[-1]
         else:
-            models = [self.reasoning_expert.language_model, self.spatial_expert, self.action_expert]
+            models = [self.reasoning_expert, self.spatial_expert, self.action_expert]
             num_layers = self.reasoning_expert.config.text_config.num_hidden_layers
 
             # Check if gradient checkpointing is enabled (flag is set to .model in omni_vla, consistent with g2vlm_pi0)
             use_gradient_checkpointing = (
-                getattr(self.reasoning_expert.language_model, "gradient_checkpointing", False)
+                getattr(self.reasoning_expert, "gradient_checkpointing", False)
                 and getattr(self.spatial_expert.model, "gradient_checkpointing", False)
                 and getattr(self.action_expert.model, "gradient_checkpointing", False)
                 and self.training
@@ -334,7 +344,15 @@ class VLMWithSpatialActionExpertModel(
                 outputs_embeds = []
                 for i, hidden_states in enumerate(inputs_embeds):
                     # All models are GemmaForCausalLM, require .model.norm
-                    out_emb = models[i].model.norm(hidden_states)
+                    if hasattr(models[i], 'language_model'):
+                        # PaliGemma 路径
+                        out_emb = models[i].language_model.norm(hidden_states)
+                    elif hasattr(models[i], 'model'):
+                        # GemmaForCausalLM 路径
+                        out_emb = models[i].model.norm(hidden_states)
+                    else:
+                        # 普通 GemmaModel 路径
+                        out_emb = models[i].norm(hidden_states)
                     outputs_embeds.append(out_emb)
                 return outputs_embeds
 
