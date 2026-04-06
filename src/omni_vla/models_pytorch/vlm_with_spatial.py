@@ -22,30 +22,8 @@ def compute_layer_complete(
     query_states = []
     key_states = []
     value_states = []
-    
-    print("Models 1 TYPE =", type(models[0]))
-    print("Models 1 DIR  =", dir(models[0])[:20])  # 看它有哪些属性
-    print("Models 2 TYPE =", type(models[1]))
-    print("Models 2 DIR  =", dir(models[1])[:20])  # 看它有哪些属性
-    print("Models 3 TYPE =", type(models[2]))
-    print("Models 3 DIR  =", dir(models[2])[:20])  # 看它有哪些属性
 
-    # for i, hidden_states in enumerate(inputs_embeds):
-    #     layer = models[i].layers[layer_idx]
-    #     hidden_states = layer.input_layernorm(hidden_states)  # noqa: PLW2901
-    #     input_shape = hidden_states.shape[:-1]
-    #     hidden_shape = (*input_shape, -1, layer.self_attn.head_dim)
-    #     if layer.self_attn.q_proj.weight.dtype == torch.bfloat16:
-    #         hidden_states = hidden_states.to(dtype=torch.bfloat16)
-    #     #query_state = layer.self_attn.q_norm(layer.self_attn.q_proj(hidden_states).view(hidden_shape)).transpose(1, 2)
-    #     query_state = layer.self_attn.q_proj(hidden_states).view(hidden_shape).transpose(1, 2)
-    #     key_state = layer.self_attn.k_proj(hidden_states).view(hidden_shape).transpose(1, 2)
-    #     value_state = layer.self_attn.v_proj(hidden_states).view(hidden_shape).transpose(1, 2)
-    #     # key_state = layer.self_attn.k_norm(layer.self_attn.k_proj(hidden_states).view(hidden_shape)).transpose(1, 2)
-    #     # value_state = layer.self_attn.v_proj(hidden_states).view(hidden_shape).transpose(1, 2)
-    #     query_states.append(query_state)
-    #     key_states.append(key_state)
-    #     value_states.append(value_state)
+
     for i, hidden_states in enumerate(inputs_embeds):
         
          # ======================== 自动兼容所有模型 ========================
