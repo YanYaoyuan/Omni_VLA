@@ -1,0 +1,29 @@
+# Run with:
+# docker compose -f scripts/docker/compose.yml up --build
+services:
+  omni_vla_server:
+    image: omni_vla_server
+    build:
+      context: ../..
+      dockerfile: scripts/docker/serve_policy.Dockerfile
+    init: true
+    tty: true
+    network_mode: host
+    # Populate configured omni_vla data home to /omni_vla_assets inside the container.
+    # Populate aws credential inside the container.
+    volumes:
+      - $PWD:/app
+      - ${OMNI_VLA_DATA_HOME:-~/.cache/omni_vla}:/omni_vla_assets
+    environment:
+      - SERVER_ARGS
+      - OMNI_VLA_DATA_HOME=/omni_vla_assets
+      - IS_DOCKER=true
+
+    # Comment out this block if not running on a machine with GPUs.
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

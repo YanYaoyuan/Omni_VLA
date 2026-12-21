@@ -1,0 +1,14 @@
+OmniVLA
+Copyright 2026 the OmniVLA authors
+
+This product is derived from openpi (https://github.com/Physical-Intelligence/openpi),
+Copyright Physical Intelligence, licensed under the Apache License, Version 2.0.
+The openpi code has been modified: the package was renamed from `openpi` to `omni_vla`,
+and the OmniVLA model, training script and configs were added.
+
+This product also includes code adapted from third-party projects, which retain their
+original copyright notices and licenses in the respective source files, including:
+- VGGT (https://github.com/facebookresearch/vggt), in src/omni_vla/vggt, distributed under the
+  VGGT License (see src/omni_vla/vggt/LICENSE.txt)
+- Hugging Face transformers (https://github.com/huggingface/transformers), in
+  src/omni_vla/models_pytorch/transformers_replace
