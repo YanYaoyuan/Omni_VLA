@@ -57,7 +57,7 @@ While we’ve found the policies to work in unseen conditions across multiple AL
 
 This task involves the robot taking two pieces of toast out of a toaster and placing them on a plate.
 
-- **Checkpoint path**: `gs://omni-vla-assets/checkpoints/pi0_base`
+- **Checkpoint path**: `gs://openpi-assets/checkpoints/pi0_base`
 - **Prompt**: "take the toast out of the toaster"
 - **Objects needed**: Two pieces of toast, a plate, and a standard toaster.
 - **Object Distribution**:
@@ -78,7 +78,7 @@ This task involves the robot taking two pieces of toast out of a toaster and pla
 
 This task involves folding a small towel (e.g., roughly the size of a hand towel) into eighths.
 
-- **Checkpoint path**: `gs://omni-vla-assets/checkpoints/pi0_aloha_towel`
+- **Checkpoint path**: `gs://openpi-assets/checkpoints/pi0_aloha_towel`
 - **Prompt**: "fold the towel"
 - **Object Distribution**:
   - Works on towels of varying solid colors
@@ -95,7 +95,7 @@ This task involves folding a small towel (e.g., roughly the size of a hand towel
 
 This task involves opening a tupperware filled with food and pouring the contents onto a plate.
 
-- **Checkpoint path**: `gs://omni-vla-assets/checkpoints/pi0_aloha_tupperware`
+- **Checkpoint path**: `gs://openpi-assets/checkpoints/pi0_aloha_tupperware`
 - **Prompt**: "open the tupperware and put the food on the plate"
 - **Objects needed**: Tupperware, food (or food-like items), and a plate.
 - **Object Distribution**:

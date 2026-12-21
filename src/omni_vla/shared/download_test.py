@@ -25,7 +25,7 @@ def test_download_local(tmp_path: pathlib.Path):
 
 
 def test_download_gs_dir():
-    remote_path = "gs://omni-vla-assets/testdata/random"
+    remote_path = "gs://openpi-assets/testdata/random"
 
     local_path = download.maybe_download(remote_path)
     assert local_path.exists()
@@ -35,7 +35,7 @@ def test_download_gs_dir():
 
 
 def test_download_gs():
-    remote_path = "gs://omni-vla-assets/testdata/random/random_512kb.bin"
+    remote_path = "gs://openpi-assets/testdata/random/random_512kb.bin"
 
     local_path = download.maybe_download(remote_path)
     assert local_path.exists()

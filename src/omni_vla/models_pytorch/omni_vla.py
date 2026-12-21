@@ -1,53 +1,63 @@
+import dataclasses
+import functools
+import inspect
 import logging
 import math
-from typing import Optional
-
-import matplotlib.pyplot as plt
+import re
 
 import torch
 from torch import Tensor
 from torch import nn
-import torch.nn.functional as F
 import torch._dynamo
+import torch.nn.functional as F
+from transformers.cache_utils import DynamicCache
+from transformers.models.gemma import modeling_gemma
 
 import omni_vla.models.gemma as _gemma
 import omni_vla.models_pytorch.preprocessing_pytorch as _preprocessing
-from omni_vla.models_pytorch.vlm_with_spatial import VLMWithSpatialActionExpertModel
-from omni_vla.vggt.models.vggt import VGGT
-from omni_vla.models.pi0_config import Pi0Config
 from omni_vla.models_pytorch.omni_config import OmniConfig
-from transformers.cache_utils import DynamicCache
-from einops import rearrange
-import copy
+from omni_vla.models_pytorch.vlm_with_spatial import VLMWithSpatialActionExpertModel
 
-from ..data_vlm.data_utils import get_rope_index_image_3D
-from ..data_vlm.data_utils import get_rope_index_image_3D_dino
+@dataclasses.dataclass
+class InferenceContext:
+    """Encoded prefix + spatial tokens, reused by every denoising step."""
 
-OBS_STR = "observation"
-OBS_PREFIX = OBS_STR + "."
-OBS_ENV_STATE = OBS_STR + ".environment_state"
-OBS_STATE = OBS_STR + ".state"
-OBS_IMAGE = OBS_STR + ".image"
-OBS_IMAGES = OBS_IMAGE + "s"
-OBS_LANGUAGE = OBS_STR + ".language"
-OBS_LANGUAGE_TOKENS = OBS_LANGUAGE + ".tokens"
-OBS_LANGUAGE_ATTENTION_MASK = OBS_LANGUAGE + ".attention_mask"
+    state: Tensor
+    # Padding mask of all cached tokens (prefix + middle), [B, prefix_len + middle_len].
+    pad_masks: Tensor
+    past_key_values: DynamicCache
+    # Largest position id used so far, [B, 1]; suffix positions continue from here.
+    max_position_ids: Tensor
+    # Final hidden states, used e.g. as features for an RL value head.
+    prefix_out: Tensor
+    prefix_pad_masks: Tensor
+    middle_out: Tensor
+    middle_pad_masks: Tensor
 
-ACTION = "action"
 
-def _debug_tensor(name, x, max_print=5):
-    if x is None:
-        print(f"{name}: None")
-        return
-    print(
-        f"{name}: "
-        f"shape={tuple(x.shape)}, "
-        f"dtype={x.dtype}, "
-        f"device={x.device}"
-    )
-    # Only print the beginning to avoid cluttering
-    print(f"{name} sample:", x.flatten()[:max_print].tolist())
-    print("-" * 60)
+# VGGT runs on square inputs whose side is a multiple of its patch size (14).
+VGGT_INPUT_SIZE = 252
+
+
+@functools.cache
+def _gemma_model_scales_inputs() -> bool:
+    """Whether the installed `GemmaModel.forward` multiplies `inputs_embeds` by sqrt(hidden_size).
+
+    Stock transformers does; the patched copy in `models_pytorch/transformers_replace` does not.
+    Training runs the experts layer by layer (`compute_layer_complete`) and never applies this
+    scaling, so inference, which goes through `GemmaModel.forward`, must undo it only when present.
+    """
+    source = inspect.getsource(modeling_gemma.GemmaModel.forward)
+    # Strip comments so a commented-out `hidden_states = hidden_states * normalizer` does not count.
+    code = "\n".join(line.split("#", 1)[0] for line in source.splitlines())
+    return re.search(r"hidden_states\s*=\s*hidden_states\s*\*\s*normalizer\b", code) is not None
+
+
+def _undo_gemma_input_scaling(embs: Tensor) -> Tensor:
+    if not _gemma_model_scales_inputs():
+        return embs
+    normalizer = torch.tensor(embs.shape[-1] ** 0.5, dtype=embs.dtype, device=embs.device)
+    return embs / normalizer
 
 
 def pad_vector(vector, new_dim):
@@ -135,7 +145,7 @@ def make_att_2d_masks(pad_masks, att_masks):
 
 
 class OmniVLA(nn.Module):
-    def __init__(self, config: OmniConfig, device: torch.device):
+    def __init__(self, config: OmniConfig, device: torch.device | None = None):
         """
         Initialize Omni VLA
         """
@@ -152,21 +162,20 @@ class OmniVLA(nn.Module):
             paligemma_config,
             spatial_config,
             action_expert_config,
+            vlm_pretrained_path=getattr(config, "vlm_pretrained_path", None),
+            vggt_pretrained_path=getattr(config, "vggt_pretrained_path", None),
             precision=config.dtype,
         )
 
         dtype = next(self.reasoning_spatial_expert.vggt_encoder.parameters()).dtype
-        self.spatial_to_reasoning = torch.nn.Linear(2048, 1024, dtype=dtype)
+        # VGGT features (2 * 1024: frame + global attention) -> spatial expert width.
+        self.spatial_to_reasoning = torch.nn.Linear(2048, spatial_config.width, dtype=dtype)
 
+        self.action_dim = config.action_dim
+        self.action_in_proj = nn.Linear(self.action_dim, action_expert_config.width)
+        self.action_out_proj = nn.Linear(action_expert_config.width, self.action_dim)
 
-        # export TORCHDYNAMO_DISABLE=1
-
-
-        self.action_in_proj = nn.Linear(32, action_expert_config.width)
-        self.action_out_proj = nn.Linear(action_expert_config.width, 32)
-
-
-        self.state_proj = nn.Linear(32, action_expert_config.width)
+        self.state_proj = nn.Linear(self.action_dim, action_expert_config.width)
         self.action_time_mlp_in = nn.Linear(
             2 * action_expert_config.width, action_expert_config.width
         )
@@ -255,7 +264,7 @@ class OmniVLA(nn.Module):
         self.reasoning_spatial_expert.reasoning_expert.vision_tower.gradient_checkpointing = True
         self.reasoning_spatial_expert.spatial_expert.model.gradient_checkpointing = True
         self.reasoning_spatial_expert.action_expert.model.gradient_checkpointing = True
-        logging.info("Enabled gradient checkpointing for QwenA1 model")
+        logging.info("Enabled gradient checkpointing for OmniVLA model")
 
     def gradient_checkpointing_disable(self):
         """Disable gradient checkpointing."""
@@ -264,7 +273,7 @@ class OmniVLA(nn.Module):
         self.reasoning_spatial_expert.reasoning_expert.vision_tower.gradient_checkpointing = False
         self.reasoning_spatial_expert.spatial_expert.model.gradient_checkpointing = False
         self.reasoning_spatial_expert.action_expert.model.gradient_checkpointing = False
-        logging.info("Disabled gradient checkpointing for QwenA1 model")
+        logging.info("Disabled gradient checkpointing for OmniVLA model")
 
     def _apply_checkpoint(self, func, *args, **kwargs):
         """Helper method to apply gradient checkpointing if enabled."""
@@ -353,13 +362,18 @@ class OmniVLA(nn.Module):
         images_tensor = torch.stack(images, dim=1)
         B, S, C, H, W = images_tensor.shape
 
-        # 2. VGGT specific preprocessing: resize to 256x256, normalize to [-1, 1]
-        # Reference prepare_spatial_features
+        # 2. VGGT specific preprocessing. Observation images arrive in [-1, 1]; VGGT expects [0, 1]
+        #    (it applies ImageNet normalisation internally). See OmniConfig.vggt_legacy_input_scaling.
         vggt_dtype = next(self.reasoning_spatial_expert.vggt_encoder.parameters()).dtype
         images_flat = images_tensor.reshape(B * S, C, H, W)
-        images_flat = F.interpolate(images_flat, size=(252, 252), mode="bilinear", align_corners=False)
-        images_flat = images_flat * 2 - 1  # [0,1] -> [-1,1]
-        images_tensor = images_flat.reshape(B, S, C, 252, 252).to(dtype=vggt_dtype)
+        images_flat = F.interpolate(
+            images_flat, size=(VGGT_INPUT_SIZE, VGGT_INPUT_SIZE), mode="bilinear", align_corners=False
+        )
+        if getattr(self.config, "vggt_legacy_input_scaling", True):
+            images_flat = images_flat * 2 - 1  # behaviour the released checkpoints were trained with
+        else:
+            images_flat = (images_flat + 1) / 2  # [-1, 1] -> [0, 1]
+        images_tensor = images_flat.reshape(B, S, C, VGGT_INPUT_SIZE, VGGT_INPUT_SIZE).to(dtype=vggt_dtype)
 
         # 3. VGGT feature extraction
         def image_embed_func(img):
@@ -505,49 +519,6 @@ class OmniVLA(nn.Module):
             observation.state,
         )
     
-    def _preprocess_images(self, batch: dict[str, Tensor]) -> tuple[list[Tensor], list[Tensor]]:
-        """Preprocess images for the model.
-        """
-        images = []
-        img_masks = []
-
-        for img_idx in range(3):
-            img = batch[f"{OBS_IMAGES}.image{img_idx}"]
-            mask = batch[f"{OBS_IMAGES}.image{img_idx}_mask"]
-
-            images.append(img)
-            img_masks.append(mask)
-        
-        images = torch.stack(images, dim=1)  # B, N_view, T, C, H, W
-        img_masks = torch.stack(img_masks, dim=1)
-
-        return images, img_masks
-    
-    def prepare_state(self, batch):
-        """Pad state"""
-        state = pad_vector(batch[OBS_STATE], self.config.max_state_dim)
-        return state
-
-    def prepare_action(self, batch):
-        """Pad action"""
-        actions = pad_vector(batch[ACTION], self.config.max_action_dim)
-        return actions
-    
-    def prepare_spatial_features(self, batch):
-        """Use VGGT for spatial features (consistent with embed_spatial); can be extended here if other backbones are needed."""
-        images = torch.stack([batch[f"{OBS_IMAGES}.image{i}"] for i in range(3)], dim=1)  # B, N_view, T, C, H, W
-        B, N_view, T = images.shape[:3]
-        images = rearrange(images, "b n t c h w -> (b n t) c h w")
-        images = F.interpolate(images, size=(256, 256), mode="bilinear", align_corners=False)
-        images = images * 2 - 1
-        # VGGT requires [B, S, C, H, W]
-        images_5d = rearrange(images, "(b n t) c h w -> b (n t) c h w", b=B, n=N_view, t=T)
-        with torch.no_grad():
-            res = self.reasoning_spatial_expert.vggt_encoder(images_5d)
-        features = res["features"][-1]  # [B, N_view*T, N, D]
-        features = rearrange(features, "b (n t) N d -> b n t N d", n=N_view, t=T)
-        return features
-
     def forward(
         self, observation, actions, noise=None, time=None
     ) -> Tensor:
@@ -623,6 +594,88 @@ class OmniVLA(nn.Module):
         return loss_action
     
 
+    def encode_context(self, observation) -> "InferenceContext":
+        """Encode the prefix (images + language) and the spatial tokens into a reusable KV cache.
+
+        Runs with gradients enabled unless the caller disables them, so it is shared by inference
+        (`sample_actions`) and RL fine-tuning (`omni_vla.rl`), which needs log-probabilities with gradients.
+        """
+        images, img_masks, lang_tokens, lang_masks, state = self._preprocess_observation(observation, train=False)
+        device = state.device
+
+        # All three experts use eager implementation to avoid differences in implementations like flash-attn
+        self.reasoning_spatial_expert.reasoning_expert.language_model.config._attn_implementation = "eager"  # noqa: SLF001
+        self.reasoning_spatial_expert.spatial_expert.config._attn_implementation = "eager"  # noqa: SLF001
+        self.reasoning_spatial_expert.action_expert.config._attn_implementation = "eager"  # noqa: SLF001
+
+        # 1. Process prefix (language+image)
+        prefix_embs, prefix_pad_masks, prefix_att_masks = self.embed_prefix(images, img_masks, lang_tokens, lang_masks)
+        prefix_att_2d_masks = make_att_2d_masks(prefix_pad_masks, prefix_att_masks)
+        prefix_position_ids = self.get_position_ids(prefix_pad_masks)
+        prefix_att_2d_masks_4d = self._prepare_attention_masks_4d(prefix_att_2d_masks)
+
+        # Undo the sqrt(hidden_size) scaling GemmaModel.forward may apply, to match training.
+        prefix_embs_unscaled = _undo_gemma_input_scaling(prefix_embs)
+
+        (prefix_out, _, _), past_key_values = self.reasoning_spatial_expert.forward(
+            attention_mask=prefix_att_2d_masks_4d,
+            position_ids=prefix_position_ids,
+            past_key_values=None,
+            inputs_embeds=[prefix_embs_unscaled, None, None],
+            use_cache=True,
+        )
+        max_prefix_position_ids = prefix_position_ids.max(dim=-1, keepdim=True).values
+
+        # 2. Process middle (spatial features), reusing the prefix KV cache
+        middle_embs, middle_pad_masks, middle_att_masks = self.embed_spatial(images, img_masks)
+        middle_len = middle_pad_masks.shape[1]
+        batch_size = prefix_pad_masks.shape[0]
+
+        # Middle tokens attend to (valid) prefix tokens and, block-causally, to themselves.
+        prefix_pad_2d_masks = middle_pad_masks[:, :, None] & prefix_pad_masks[:, None, :]
+        middle_att_2d_masks = make_att_2d_masks(middle_pad_masks, middle_att_masks)
+        full_att_2d_masks = torch.cat([prefix_pad_2d_masks, middle_att_2d_masks], dim=2)
+        full_att_2d_masks_4d = self._prepare_attention_masks_4d(full_att_2d_masks)
+
+        # Middle position ids continue after the prefix.
+        middle_position_ids = torch.arange(1, middle_len + 1, dtype=torch.long, device=device)
+        middle_position_ids = middle_position_ids.unsqueeze(0).expand(batch_size, -1) + max_prefix_position_ids
+
+        middle_embs_unscaled = _undo_gemma_input_scaling(middle_embs)
+        (_, middle_out, _), past_key_values = self.reasoning_spatial_expert.forward(
+            attention_mask=full_att_2d_masks_4d,
+            position_ids=middle_position_ids,
+            past_key_values=past_key_values,
+            inputs_embeds=[None, middle_embs_unscaled, None],
+            use_cache=True,
+        )
+
+        return InferenceContext(
+            state=state,
+            pad_masks=torch.cat([prefix_pad_masks, middle_pad_masks], dim=1),
+            past_key_values=past_key_values,
+            max_position_ids=middle_position_ids.max(dim=-1, keepdim=True).values,
+            prefix_out=prefix_out,
+            prefix_pad_masks=prefix_pad_masks,
+            middle_out=middle_out,
+            middle_pad_masks=middle_pad_masks,
+        )
+
+    def predict_velocity(self, context: "InferenceContext", x_t: Tensor, timestep: Tensor) -> Tensor:
+        """Flow-matching velocity v(x_t, t) (pointing from actions to noise) given an encoded context.
+
+        `timestep` has shape [B]; t = 1 is pure noise and t = 0 is the clean action chunk.
+        """
+        target_dtype = self.action_in_proj.weight.dtype
+        return self.denoise_step(
+            state=context.state,
+            prefix_pad_masks=context.pad_masks,
+            past_key_values=context.past_key_values,
+            max_position_ids=context.max_position_ids,
+            x_t=x_t.to(target_dtype),
+            timestep=timestep.to(torch.float32),
+        )
+
     @torch._dynamo.disable
     @torch.no_grad()
     def sample_actions(self, observation, device=None, noise=None, num_steps: int = 10) -> Tensor:
@@ -635,16 +688,12 @@ class OmniVLA(nn.Module):
         if num_steps is None:
             num_steps = self.config.num_inference_steps
 
-        images, img_masks, lang_tokens, lang_masks, state = self._preprocess_observation(
-            observation, train=False
-        )
-
-        bsize = state.shape[0]
-        device = state.device
+        context = self.encode_context(observation)
+        bsize = context.state.shape[0]
+        device = context.state.device
 
         if noise is None:
-            # Internally always denoising in the 32-dimensional action space, length is action_horizon
-            actions_shape = (bsize, self.action_horizon, 32)
+            actions_shape = (bsize, self.action_horizon, self.action_dim)
             noise = self.sample_noise(actions_shape, device)
 
         target_dtype = self.action_in_proj.weight.dtype
@@ -653,86 +702,9 @@ class OmniVLA(nn.Module):
         x_t = noise.to(target_dtype)
         time = torch.tensor(1.0, dtype=target_dtype, device=device)
 
-        # All three experts use eager implementation to avoid differences in implementations like flash-attn
-        self.reasoning_spatial_expert.reasoning_expert.language_model.config._attn_implementation = "eager"  # noqa: SLF001
-        self.reasoning_spatial_expert.spatial_expert.config._attn_implementation = "eager"  # noqa: SLF001
-        self.reasoning_spatial_expert.action_expert.config._attn_implementation = "eager"  # noqa: SLF001
-
-        # 1. Process prefix (language+image)
-        prefix_embs, prefix_pad_masks, prefix_att_masks = self.embed_prefix(
-            images, img_masks, lang_tokens, lang_masks
-        )
-        prefix_att_2d_masks = make_att_2d_masks(prefix_pad_masks, prefix_att_masks)
-        prefix_position_ids = self.get_position_ids(prefix_pad_masks)
-        prefix_att_2d_masks_4d = self._prepare_attention_masks_4d(prefix_att_2d_masks)
-
-        # Undo the normalizer scaling inside GemmaModel during inference to align with training logic
-        normalizer = torch.tensor(prefix_embs.shape[-1]**0.5, dtype=prefix_embs.dtype, device=prefix_embs.device)
-        prefix_embs_unscaled = prefix_embs / normalizer
-
-        # Process prefix, get past_key_values
-        _, past_key_values = self.reasoning_spatial_expert.forward(
-            attention_mask=prefix_att_2d_masks_4d,
-            position_ids=prefix_position_ids,
-            past_key_values=None,
-            inputs_embeds=[prefix_embs_unscaled, None, None],
-            use_cache=True,
-        )
-        max_prefix_position_ids = prefix_position_ids.max(dim=-1, keepdim=True).values
-
-        # 2. Process middle (spatial features)
-        middle_embs, middle_pad_masks, middle_att_masks = self.embed_spatial(
-            images, img_masks
-        )
-
-        middle_len = middle_pad_masks.shape[1]
-        batch_size = prefix_pad_masks.shape[0]
-        prefix_len = prefix_pad_masks.shape[1]
-        
-        # Build attention mask for prefix + middle
-        # Ensure middle's own pad_masks and prefix's pad_masks work together
-        prefix_pad_2d_masks = middle_pad_masks[:, :, None] & prefix_pad_masks[:, None, :]
-        middle_att_2d_masks = make_att_2d_masks(middle_pad_masks, middle_att_masks)
-        full_att_2d_masks = torch.cat([prefix_pad_2d_masks, middle_att_2d_masks], dim=2)
-
-        # middle's position_ids start from max_prefix_position_ids + 1
-        # For calling spatial_expert individually, a shape of [batch_size, middle_len] is needed
-        # Index 1 corresponds to spatial_expert (reasoning=0, spatial=1, action=2)
-        middle_position_ids_2d = torch.arange(1, middle_len + 1, dtype=torch.long, device=device)
-        middle_position_ids_2d = middle_position_ids_2d.unsqueeze(0).expand(batch_size, -1)  # [batch_size, middle_len]
-        middle_position_ids_2d = middle_position_ids_2d + max_prefix_position_ids  # [batch_size, 1] broadcasts to [batch_size, middle_len]
-
-        full_att_2d_masks_4d = self._prepare_attention_masks_4d(full_att_2d_masks)
-
-        # Undo normalizer scaling inside GemmaModel during inference
-        normalizer_m = torch.tensor(middle_embs.shape[-1]**0.5, dtype=middle_embs.dtype, device=middle_embs.device)
-        middle_embs_unscaled = middle_embs / normalizer_m
-
-        # Process middle, reuse prefix's KV cache
-        # Note: When calling expert individually, position_ids should be of shape [batch_size, seq_len]
-        (_, middle_out, _), past_key_values = self.reasoning_spatial_expert.forward(
-            attention_mask=full_att_2d_masks_4d,
-            position_ids=middle_position_ids_2d,
-            past_key_values=past_key_values,
-            inputs_embeds=[None, middle_embs_unscaled, None],
-            use_cache=True,
-        )
-
-        # Save max_position_ids for subsequent position_ids calculation of suffix
-        max_position_ids = middle_position_ids_2d.max(dim=-1, keepdim=True).values  # [batch_size, 1]
-        curr_pad_masks = torch.cat([prefix_pad_masks, middle_pad_masks], dim=1)
-
-        # 3. Denoising loop: only process suffix each time, reusing prefix and middle's KV cache
+        # Denoising loop: only process suffix each time, reusing prefix and middle's KV cache
         while time >= -dt / 2:
-            expanded_time = time.expand(bsize).to(target_dtype)
-            v_t = self.denoise_step(
-                state=state,
-                prefix_pad_masks=curr_pad_masks,
-                past_key_values=past_key_values,
-                max_position_ids=max_position_ids,
-                x_t=x_t.to(target_dtype),
-                timestep=expanded_time.to(torch.float32),
-            )
+            v_t = self.predict_velocity(context, x_t, time.expand(bsize))
             x_t = x_t + dt * v_t
             time = (time + dt).to(target_dtype)
 
@@ -777,7 +749,6 @@ class OmniVLA(nn.Module):
         if past_key_values is not None:
             cached_seq_len = past_key_values.get_seq_length()
             # To prevent modifying the reused cache in the denoising loop
-            from transformers.cache_utils import DynamicCache
             past_key_values_copy = DynamicCache()
             past_key_values_copy.key_cache = list(past_key_values.key_cache)
             past_key_values_copy.value_cache = list(past_key_values.value_cache)
@@ -805,9 +776,7 @@ class OmniVLA(nn.Module):
 
         full_att_2d_masks_4d = self._prepare_attention_masks_4d(full_att_2d_masks)
 
-        # Undo normalizer scaling inside GemmaModel during inference
-        normalizer_s = torch.tensor(suffix_embs.shape[-1]**0.5, dtype=suffix_embs.dtype, device=suffix_embs.device)
-        suffix_embs_unscaled = suffix_embs / normalizer_s
+        suffix_embs_unscaled = _undo_gemma_input_scaling(suffix_embs)
 
         # 3) Only process suffix, reuse prefix and middle's KV cache
         outputs_embeds, _ = self.reasoning_spatial_expert.forward(

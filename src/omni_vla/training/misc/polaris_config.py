@@ -31,7 +31,7 @@ def get_polaris_configs():
             model=pi0_config.Pi0Config(action_horizon=15, pi05=True),
             data=RLDSDroidDataConfig(
                 assets=AssetsConfig(
-                    assets_dir="gs://omni-vla-assets/checkpoints/polaris/pi05_droid_jointpos_polaris/assets",
+                    assets_dir="gs://openpi-assets/checkpoints/polaris/pi05_droid_jointpos_polaris/assets",
                     asset_id="droid",
                 ),
                 datasets=(
@@ -39,20 +39,20 @@ def get_polaris_configs():
                         name="droid",
                         version="1.0.1",
                         weight=0.9,
-                        filter_dict_path="gs://omni-vla-assets/droid/droid_sample_ranges_v1_0_1.json",
+                        filter_dict_path="gs://openpi-assets/droid/droid_sample_ranges_v1_0_1.json",
                     ),
                     droid_rlds_dataset.RLDSDataset(
                         name="polaris_droid_cotrain_dataset",
                         version="1.0.0",
                         weight=0.1,
-                        filter_dict_path="gs://omni-vla-assets/droid/polaris_droid_cotrain_dataset_sample_ranges_v1_0_0.json",
+                        filter_dict_path="gs://openpi-assets/droid/polaris_droid_cotrain_dataset_sample_ranges_v1_0_0.json",
                     ),
                 ),
                 rlds_data_dir="<path_to_droid_rlds_dataset>",
                 action_space=droid_rlds_dataset.DroidActionSpace.JOINT_POSITION,
             ),
             weight_loader=weight_loaders.CheckpointWeightLoader(
-                "gs://omni-vla-assets/checkpoints/polaris/pi05_droid_jointpos_polaris/params"
+                "gs://openpi-assets/checkpoints/polaris/pi05_droid_jointpos_polaris/params"
             ),
             lr_schedule=_optimizer.CosineDecaySchedule(
                 warmup_steps=1_000,
@@ -76,7 +76,7 @@ def get_polaris_configs():
             ),
             data=RLDSDroidDataConfig(
                 assets=AssetsConfig(
-                    assets_dir="gs://omni-vla-assets/checkpoints/polaris/pi0_fast_droid_jointpos_polaris/assets",
+                    assets_dir="gs://openpi-assets/checkpoints/polaris/pi0_fast_droid_jointpos_polaris/assets",
                     asset_id="droid",
                 ),
                 datasets=(
@@ -84,20 +84,20 @@ def get_polaris_configs():
                         name="droid",
                         version="1.0.1",
                         weight=0.9,
-                        filter_dict_path="gs://omni-vla-assets/droid/droid_sample_ranges_v1_0_1.json",
+                        filter_dict_path="gs://openpi-assets/droid/droid_sample_ranges_v1_0_1.json",
                     ),
                     droid_rlds_dataset.RLDSDataset(
                         name="polaris_droid_cotrain_dataset",
                         version="1.0.0",
                         weight=0.1,
-                        filter_dict_path="gs://omni-vla-assets/droid/polaris_droid_cotrain_dataset_sample_ranges_v1_0_0.json",
+                        filter_dict_path="gs://openpi-assets/droid/polaris_droid_cotrain_dataset_sample_ranges_v1_0_0.json",
                     ),
                 ),
                 rlds_data_dir="<path_to_droid_rlds_dataset>",
                 action_space=droid_rlds_dataset.DroidActionSpace.JOINT_POSITION,
             ),
             weight_loader=weight_loaders.CheckpointWeightLoader(
-                "gs://omni-vla-assets/checkpoints/polaris/pi0_fast_droid_jointpos_polaris/params"
+                "gs://openpi-assets/checkpoints/polaris/pi0_fast_droid_jointpos_polaris/params"
             ),
             lr_schedule=_optimizer.CosineDecaySchedule(
                 warmup_steps=1_000,
@@ -121,7 +121,7 @@ def get_polaris_configs():
             ),
             data=RLDSDroidDataConfig(
                 assets=AssetsConfig(
-                    assets_dir="gs://omni-vla-assets/checkpoints/polaris/pi0_droid_jointpos_polaris/assets",
+                    assets_dir="gs://openpi-assets/checkpoints/polaris/pi0_droid_jointpos_polaris/assets",
                     asset_id="droid",
                 ),
                 datasets=(
@@ -129,20 +129,20 @@ def get_polaris_configs():
                         name="droid",
                         version="1.0.1",
                         weight=0.9,
-                        filter_dict_path="gs://omni-vla-assets/droid/droid_sample_ranges_v1_0_1.json",
+                        filter_dict_path="gs://openpi-assets/droid/droid_sample_ranges_v1_0_1.json",
                     ),
                     droid_rlds_dataset.RLDSDataset(
                         name="polaris_droid_cotrain_dataset",
                         version="1.0.0",
                         weight=0.1,
-                        filter_dict_path="gs://omni-vla-assets/droid/polaris_droid_cotrain_dataset_sample_ranges_v1_0_0.json",
+                        filter_dict_path="gs://openpi-assets/droid/polaris_droid_cotrain_dataset_sample_ranges_v1_0_0.json",
                     ),
                 ),
                 rlds_data_dir="<path_to_droid_rlds_dataset>",
                 action_space=droid_rlds_dataset.DroidActionSpace.JOINT_POSITION,
             ),
             weight_loader=weight_loaders.CheckpointWeightLoader(
-                "gs://omni-vla-assets/checkpoints/polaris/pi0_droid_jointpos_polaris/params"
+                "gs://openpi-assets/checkpoints/polaris/pi0_droid_jointpos_polaris/params"
             ),
             lr_schedule=_optimizer.CosineDecaySchedule(
                 warmup_steps=1_000,
@@ -166,7 +166,7 @@ def get_polaris_configs():
             ),
             data=RLDSDroidDataConfig(
                 assets=AssetsConfig(
-                    assets_dir="gs://omni-vla-assets/checkpoints/polaris/pi0_droid_jointpos_100k_polaris/assets",
+                    assets_dir="gs://openpi-assets/checkpoints/polaris/pi0_droid_jointpos_100k_polaris/assets",
                     asset_id="droid",
                 ),
                 datasets=(
@@ -174,20 +174,20 @@ def get_polaris_configs():
                         name="droid",
                         version="1.0.1",
                         weight=0.9,
-                        filter_dict_path="gs://omni-vla-assets/droid/droid_sample_ranges_v1_0_1.json",
+                        filter_dict_path="gs://openpi-assets/droid/droid_sample_ranges_v1_0_1.json",
                     ),
                     droid_rlds_dataset.RLDSDataset(
                         name="polaris_droid_cotrain_dataset",
                         version="1.0.0",
                         weight=0.1,
-                        filter_dict_path="gs://omni-vla-assets/droid/polaris_droid_cotrain_dataset_sample_ranges_v1_0_0.json",
+                        filter_dict_path="gs://openpi-assets/droid/polaris_droid_cotrain_dataset_sample_ranges_v1_0_0.json",
                     ),
                 ),
                 rlds_data_dir="<path_to_droid_rlds_dataset>",
                 action_space=droid_rlds_dataset.DroidActionSpace.JOINT_POSITION,
             ),
             weight_loader=weight_loaders.CheckpointWeightLoader(
-                "gs://omni-vla-assets/checkpoints/polaris/pi0_droid_jointpos_100k_polaris/params"
+                "gs://openpi-assets/checkpoints/polaris/pi0_droid_jointpos_100k_polaris/params"
             ),
             lr_schedule=_optimizer.CosineDecaySchedule(
                 warmup_steps=1_000,

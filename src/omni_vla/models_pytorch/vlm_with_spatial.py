@@ -1,18 +1,71 @@
+import logging
 from typing import Literal
 
-import pytest
+from safetensors.torch import load_file
 import torch
 from torch import nn
 from transformers import GemmaForCausalLM
 from transformers import PaliGemmaForConditionalGeneration
+from transformers.cache_utils import Cache
 from transformers.models.auto import CONFIG_MAPPING
 from transformers.models.gemma import modeling_gemma
 
-from safetensors.torch import load_file
-
 from omni_vla.vggt.models.vggt import VGGT
 
-import os
+logger = logging.getLogger(__name__)
+
+_PI0_PALIGEMMA_PREFIX = "paligemma_with_expert.paligemma."
+
+
+def _remap_legacy_paligemma_key(key: str) -> str:
+    """Map pi0 checkpoint keys written with the newer transformers layout to the older one.
+
+    transformers>=4.52 nests PaliGemma as `model.language_model.*` / `model.vision_tower.*`, while older
+    versions used `language_model.model.*` / `vision_tower.*`.
+    """
+    if key.startswith("model.language_model."):
+        return "language_model.model." + key[len("model.language_model.") :]
+    if key.startswith("model."):
+        return key[len("model.") :]
+    if key == "lm_head.weight":
+        return "language_model.lm_head.weight"
+    return key
+
+
+def _log_load_result(name: str, num_loaded: int, missing: list[str], unexpected: list[str]) -> None:
+    logger.info(f"Loaded {num_loaded} tensors into {name} ({len(missing)} missing, {len(unexpected)} unexpected)")
+    if missing:
+        logger.warning(f"{name} missing keys (first 20): {missing[:20]}")
+    if unexpected:
+        logger.warning(f"{name} unexpected keys (first 20): {unexpected[:20]}")
+
+
+def load_paligemma_from_pi0_checkpoint(paligemma: nn.Module, path: str) -> None:
+    """Initialise the reasoning expert from the PaliGemma part of a PyTorch pi0 checkpoint."""
+    state_dict = load_file(path, device="cpu")
+    paligemma_state = {
+        k[len(_PI0_PALIGEMMA_PREFIX) :]: v for k, v in state_dict.items() if k.startswith(_PI0_PALIGEMMA_PREFIX)
+    }
+    if not paligemma_state:
+        raise ValueError(f"No '{_PI0_PALIGEMMA_PREFIX}*' tensors found in {path}; is this a PyTorch pi0 checkpoint?")
+
+    # Pick whichever key layout matches the installed transformers version.
+    model_keys = set(paligemma.state_dict().keys())
+    remapped = {_remap_legacy_paligemma_key(k): v for k, v in paligemma_state.items()}
+    if len(model_keys & remapped.keys()) > len(model_keys & paligemma_state.keys()):
+        paligemma_state = remapped
+
+    missing, unexpected = paligemma.load_state_dict(paligemma_state, strict=False)
+    _log_load_result("reasoning_expert", len(paligemma_state), missing, unexpected)
+
+
+def load_vggt_checkpoint(vggt: nn.Module, path: str) -> None:
+    """Load VGGT weights. Heads that are disabled (feature_only=True) show up as unexpected keys."""
+    state_dict = load_file(path, device="cpu")
+    missing, unexpected = vggt.load_state_dict(state_dict, strict=False)
+    _log_load_result("vggt_encoder", len(state_dict), missing, unexpected)
+    if missing:
+        raise ValueError(f"VGGT checkpoint {path} is missing {len(missing)} encoder weights, e.g. {missing[:5]}")
 
 # Define the complete layer computation function for gradient checkpointing
 def compute_layer_complete(
@@ -109,9 +162,12 @@ def compute_layer_complete(
         out_emb = out_emb + hidden_states
         after_first_residual = out_emb.clone()
         out_emb = layer.post_attention_layernorm(out_emb)
+        # The patched transformers (transformers_replace) RMSNorm returns (normed, gate).
+        if isinstance(out_emb, (tuple, list)):
+            out_emb = out_emb[0]
         # Convert to bfloat16 if the next layer (mlp) uses bfloat16
         if layer.mlp.up_proj.weight.dtype == torch.bfloat16:
-            out_emb = out_emb[0].to(dtype=torch.bfloat16) if isinstance(out_emb, (tuple, list)) else out_emb.to(dtype=torch.bfloat16)
+            out_emb = out_emb.to(dtype=torch.bfloat16)
         out_emb = layer.mlp(out_emb)
         # second residual
         out_emb = out_emb + after_first_residual
@@ -123,7 +179,7 @@ def compute_layer_complete(
 class VLMWithSpatialActionExpertModel(
     nn.Module
 ):
-    "VLM model with spatial expert with acthion expert"
+    """PaliGemma reasoning expert + Gemma spatial expert (on VGGT features) + Gemma action expert."""
     def __init__(
         self,
         vlm_config,
@@ -204,6 +260,12 @@ class VLMWithSpatialActionExpertModel(
 
         self.to_bfloat16_for_selected_params(precision)
 
+        # Load pretrained weights after the dtype cast; load_state_dict copies into the existing dtypes.
+        if vlm_pretrained_path:
+            load_paligemma_from_pi0_checkpoint(self.reasoning_expert, vlm_pretrained_path)
+        if vggt_pretrained_path:
+            load_vggt_checkpoint(self.vggt_encoder, vggt_pretrained_path)
+
     def to_bfloat16_for_selected_params(self, precision: Literal["bfloat16", "float32"] = "bfloat16"):
         if precision == "bfloat16":
             self.to(dtype=torch.bfloat16)
@@ -231,7 +293,7 @@ class VLMWithSpatialActionExpertModel(
         self,
         attention_mask: torch.Tensor | None = None,
         position_ids: torch.LongTensor | None = None,
-        past_key_values: list[torch.FloatTensor] | pytest.Cache | None = None,
+        past_key_values: Cache | None = None,
         inputs_embeds: list[torch.FloatTensor] | None = None,
         use_cache: bool | None = None,
         adarms_cond: list[torch.Tensor] | None = None,
@@ -283,7 +345,7 @@ class VLMWithSpatialActionExpertModel(
             models = [self.reasoning_expert, self.spatial_expert, self.action_expert]
             num_layers = self.reasoning_expert.config.text_config.num_hidden_layers
 
-            # Check if gradient checkpointing is enabled (flag is set to .model in omni_vla, consistent with g2vlm_pi0)
+            # Check if gradient checkpointing is enabled (flags are set by OmniVLA.gradient_checkpointing_enable)
             use_gradient_checkpointing = (
                 getattr(self.reasoning_expert, "gradient_checkpointing", False)
                 and getattr(self.spatial_expert.model, "gradient_checkpointing", False)

@@ -1,7 +1,7 @@
 [project]
 name = "omni-vla"
 version = "0.1.0"
-description = "Physical Intelligence open source repo"
+description = "OmniVLA: a spatially-aware vision-language-action model (built on openpi)"
 readme = "README.md"
 requires-python = ">=3.11"
 license = { file = "LICENSE" }
@@ -41,7 +41,7 @@ dependencies = [
 
 
 [project.urls]
-Repository = "https://github.com/YANYAOYUAN/omni_vla"
+Repository = "https://github.com/YanYaoyuan/Omni_VLA"
 
 [dependency-groups]
 dev = [
@@ -64,9 +64,8 @@ override-dependencies = ["ml-dtypes==0.4.1", "tensorstore==0.1.74"]
 
 [tool.uv.sources]
 omni-vla-client = { workspace = true }
-# 将 github.com 替换为 ghfast.top/https://github.com
-lerobot = { git = "https://ghfast.top/https://github.com/huggingface/lerobot", rev = "0cf864870cf29f4738d3ade893e6fd13fbd7cdb5" }
-dlimp = { git = "https://ghfast.top/https://github.com/kvablack/dlimp", rev = "ad72ce3a9b414db2185bc0b38461d4101a65477a" }
+lerobot = { git = "https://github.com/huggingface/lerobot", rev = "0cf864870cf29f4738d3ade893e6fd13fbd7cdb5" }
+dlimp = { git = "https://github.com/kvablack/dlimp", rev = "ad72ce3a9b414db2185bc0b38461d4101a65477a" }
 
 [tool.uv.workspace]
 members = ["packages/*"]

@@ -1,26 +1,22 @@
 """
-PyTorch training entrypoint for PI0/PI05 with multi-GPU and multi-node (DDP) support.
-This script mirrors the behavior of the JAX trainer (`scripts/train.py`) but runs
-entirely in PyTorch using the `PI0Pytorch` model and your existing config/data
-pipeline from `src/omni_vla/training/config.py` and `src/omni_vla/training/data_loader.py`.
+PyTorch training entrypoint for OmniVLA with single-GPU and multi-GPU / multi-node (DDP) support.
+Uses the config/data pipeline from `src/omni_vla/training/config.py` and `src/omni_vla/training/data_loader.py`.
 
 Usage
 Single GPU:
-  python scripts/train_pytorch.py <config_name> --exp_name <run_name> --save_interval <interval>
+  python scripts/train_omni.py <config_name> --exp_name <run_name> --save_interval <interval>
   Example:
-  python scripts/train_pytorch.py debug --exp_name pytorch_ddp_test
-  python scripts/train_pytorch.py debug --exp_name pytorch_ddp_test --resume  # Resume from latest checkpoint
+  python scripts/train_omni.py omni_libero --exp_name omni_libero_run \
+      --model.vlm-pretrained-path /path/to/pi0_pytorch/model.safetensors \
+      --model.vggt-pretrained-path /path/to/VGGT-1B/model.safetensors
+  python scripts/train_omni.py omni_libero --exp_name omni_libero_run --resume  # Resume from latest checkpoint
 Multi-GPU (single node):
-  torchrun --standalone --nnodes=1 --nproc_per_node=<num_gpus> scripts/train_pytorch.py <config_name> --exp_name <run_name>
-  Example:
-  torchrun --standalone --nnodes=1 --nproc_per_node=2 scripts/train_pytorch.py pi0_aloha_sim --exp_name pytorch_ddp_test
-  torchrun --standalone --nnodes=1 --nproc_per_node=2 scripts/train_pytorch.py pi0_aloha_sim --exp_name pytorch_ddp_test --resume
+  torchrun --standalone --nnodes=1 --nproc_per_node=<num_gpus> scripts/train_omni.py <config_name> --exp_name <run_name>
 Multi-Node Training:
-	torchrun \
+  torchrun \
     --nnodes=<num_nodes> --nproc_per_node=<gpus_per_node> --node_rank=<rank_of_node> \
     --master_addr=<master_ip> --master_port=<port> \
-    scripts/train_pytorch.py <config_name> --exp_name=<run_name> --save_interval <interval>
-
+    scripts/train_omni.py <config_name> --exp_name=<run_name> --save_interval <interval>
 """
 
 import dataclasses
@@ -40,167 +36,12 @@ import torch.nn.parallel
 import tqdm
 import wandb
 
-import omni_vla.models.pi0_config
-import omni_vla.models_pytorch.g2vlm_pi0_pytorch
 import omni_vla.shared.normalize as _normalize
 import omni_vla.training.config as _config
 import omni_vla.training.data_loader as _data
-from omni_vla.vlm_expert.dinov2_with_registers.configuration_dinov2_with_registers import Dinov2WithRegistersConfig
-from omni_vla.vlm_expert.dinov2_with_registers.modeling_dinov2_with_registers import Dinov2WithRegistersModel
-from omni_vla.vlm_expert.g2vlm.g2vlm import G2VLM
-from omni_vla.vlm_expert.g2vlm.g2vlm import G2VLMConfig
-from omni_vla.vlm_expert.g2vlm.qwen2vl import Qwen2VLForCausalLM
-from omni_vla.vlm_expert.qwen2.tokenization_qwen2 import Qwen2Tokenizer
-from omni_vla.vlm_expert.qwen2vl.configuration_qwen2_vl import Qwen2VLConfig
-from omni_vla.vlm_expert.qwen2vl.configuration_qwen2_vl import Qwen2VLVisionConfig
-from omni_vla.vlm_expert.qwen2vl.modeling_qwen2_vl import Qwen2VisionTransformerPretrainedModel
+from omni_vla.models_pytorch.omni_config import OmniConfig
 from omni_vla.models_pytorch.omni_vla import OmniVLA
 
-from omni_vla.data_vlm.data_utils import add_special_tokens
-from omni_vla.data_vlm.transforms import QwenVL2ImageTransform
-from omni_vla.data_vlm.transforms import ImageTransform, InternVLImageTransform, QwenVL2ImageTransform
-from omni_vla.data_vlm.transforms_vggt import DinoImageTransform, DinoImageNormalizeTransform
-from safetensors.torch import load_file
-
-from omni_vla.vlm_expert.qwen2vl.modeling_qwen2_vl import Qwen2VisionTransformerPretrainedModel
-from omni_vla.vlm_expert.g2vlm.qwen2vl import Qwen2VLForCausalLM
-from omni_vla.vlm_expert.qwen2vl.configuration_qwen2_vl import Qwen2VLVisionConfig
-
-
-
-
-# Load G2VLM config from checkpoint directory
-def load_g2vlm_config_from_checkpoint(model_path: str) -> G2VLMConfig:
-    """
-    Load G2VLM configuration from checkpoint directory.
-    
-    Args:
-        model_path: Path to the G2VLM checkpoint directory containing:
-                   - text_config.json (for Qwen2VLConfig)
-                   - vit_config.json (for Qwen2VLVisionConfig)
-                   - dino_config.json (for Dinov2WithRegistersConfig)
-    
-    Returns:
-        G2VLMConfig object initialized from the config files
-    """
-    import json
-    
-    llm_config_path = os.path.join(model_path, "text_config.json")
-    vit_config_path = os.path.join(model_path, "vit_config.json")
-    dino_config_path = os.path.join(model_path, "dino_config.json")
-    
-    # Load LLM config
-    if os.path.exists(llm_config_path):
-        # Try from_json_file first, fallback to from_dict if not available
-        try:
-            llm_config = Qwen2VLConfig.from_json_file(llm_config_path)
-        except AttributeError:
-            # Fallback to loading JSON and using from_dict
-            with open(llm_config_path, 'r') as f:
-                llm_config_dict = json.load(f)
-            llm_config = Qwen2VLConfig.from_dict(llm_config_dict)
-        llm_config.qk_norm = True
-        llm_config.tie_word_embeddings = False
-        llm_config.layer_module = 'Qwen2VLMoTDecoderLayer'
-        logging.info(f"Loaded LLM config from {llm_config_path}")
-    else:
-        logging.warning(f"LLM config not found at {llm_config_path}, using default config")
-        llm_config = Qwen2VLConfig()
-        llm_config.qk_norm = True
-        llm_config.tie_word_embeddings = False
-        llm_config.layer_module = 'Qwen2VLMoTDecoderLayer'
-    
-    # Load VIT config
-    if os.path.exists(vit_config_path):
-        try:
-            vit_config = Qwen2VLVisionConfig.from_json_file(vit_config_path)
-        except AttributeError:
-            with open(vit_config_path, 'r') as f:
-                vit_config_dict = json.load(f)
-            vit_config = Qwen2VLVisionConfig.from_dict(vit_config_dict)
-        vit_config.patch_size = 14
-        logging.info(f"Loaded VIT config from {vit_config_path}")
-    else:
-        logging.warning(f"VIT config not found at {vit_config_path}, using default config")
-        vit_config = Qwen2VLVisionConfig()
-        vit_config.patch_size = 14
-    
-    # Load DINO config
-    if os.path.exists(dino_config_path):
-        try:
-            dino_config = Dinov2WithRegistersConfig.from_json_file(dino_config_path)
-        except AttributeError:
-            with open(dino_config_path, 'r') as f:
-                dino_config_dict = json.load(f)
-            dino_config = Dinov2WithRegistersConfig.from_dict(dino_config_dict)
-        logging.info(f"Loaded DINO config from {dino_config_path}")
-    else:
-        logging.warning(f"DINO config not found at {dino_config_path}, using default config")
-        dino_config = Dinov2WithRegistersConfig()
-    
-    # Create G2VLM config
-    g2vlm_config = G2VLMConfig(
-        visual_und=True,
-        visual_recon=True,
-        llm_config=llm_config,
-        vit_config=vit_config,
-        dino_config=dino_config,
-        vit_max_num_patch_per_side=36,
-    )
-    
-    return g2vlm_config
-
-
-# add local model weight
-def load_g2vlm_weights_from_checkpoint(model, model_path: str, device: torch.device):
-    """
-    Load pretrained G2VLM weights from a checkpoint directory.
-    
-    This function loads the G2VLM model weights from a safetensors file.
-    The model structure should already be initialized in OMNIPytorch.
-    
-    Args:
-        model: The OMNIPytorch model (may be wrapped in DDP)
-        model_path: Path to the G2VLM checkpoint directory containing model.safetensors
-        device: Target device
-    """
-    model_to_load = model.module if isinstance(model, torch.nn.parallel.DistributedDataParallel) else model
-    g2vlm_model = model_to_load.g2vlm_with_expert.g2vlm
-    
-    model_state_dict_path = os.path.join(model_path, "model.safetensors")
-    
-    if not os.path.exists(model_state_dict_path):
-        raise FileNotFoundError(f"Model checkpoint not found at {model_state_dict_path}")
-    
-    # Load model state dict
-    logging.info(f"Loading G2VLM weights from {model_state_dict_path}")
-    model_state_dict = safetensors.torch.load_file(model_state_dict_path, device="cpu")
-    
-    # Load weights into G2VLM model
-    # The state dict should match the G2VLM model structure
-    # Use strict=False to allow for partial loading (e.g., if action_expert weights are not in the checkpoint)
-    msg = g2vlm_model.load_state_dict(model_state_dict, strict=False)
-    
-    logging.info(
-        f"Loaded G2VLM weights. Missing keys: {len(msg.missing_keys)}, Unexpected keys: {len(msg.unexpected_keys)}"
-    )
-    
-    if msg.missing_keys:
-        logging.warning(f"Missing keys (first 20): {msg.missing_keys[:20]}")
-        if len(msg.missing_keys) > 20:
-            logging.warning(f"... and {len(msg.missing_keys) - 20} more missing keys")
-    if msg.unexpected_keys:
-        logging.warning(f"Unexpected keys (first 20): {msg.unexpected_keys[:20]}")
-        if len(msg.unexpected_keys) > 20:
-            logging.warning(f"... and {len(msg.unexpected_keys) - 20} more unexpected keys")
-    
-    # Clean up
-    del model_state_dict
-    gc.collect()
-    if torch.cuda.is_available():
-        torch.cuda.empty_cache()
-    
-    logging.info(f"Successfully loaded G2VLM pretrained weights from {model_path}")
 
 # add for wandb image logging
 def normalize_to_hwc(img: torch.Tensor, cam_name: str):
@@ -338,7 +179,8 @@ def save_checkpoint(model, optimizer, global_step, config, is_main, data_config)
         return
 
     # Only save if it's time to save or if it's the final step
-    if (global_step % config.save_interval == 0 and global_step > 0) or global_step == config.num_train_steps - 1:
+    # `global_step` is the number of completed steps, so the final checkpoint is at `num_train_steps`.
+    if (global_step % config.save_interval == 0 and global_step > 0) or global_step == config.num_train_steps:
         # Create temporary directory for atomic checkpoint saving
         final_ckpt_dir = config.checkpoint_dir / f"{global_step}"
         tmp_ckpt_dir = config.checkpoint_dir / f"tmp_{global_step}"
@@ -559,33 +401,11 @@ def train_loop(config: _config.TrainConfig):
         # Get batch size from the first image tensor
         image_dict = sample_batch["image"]
         batch_size = next(iter(sample_batch["image"].values())).shape[0]
-        print(sample_batch["image"].keys(), np.shape)
-        # Ori codeginial code had a bug here, fixed it, The Image shape problem 
-        # for i in range(min(5, batch_size)):
-        #     # Concatenate all camera views horizontally for this batch item
-        #     # Convert from NCHW to NHWC format for wandb
-        #     img_concatenated = torch.cat([img[i].permute(1, 2, 0) for img in sample_batch["image"].values()], axis=1)
-        #     img_concatenated = img_concatenated.cpu().numpy()
-        #     images_to_log.append(wandb.Image(img_concatenated))
-        # here add by Yan
         for i in range(min(5, batch_size)):
-            cam_imgs = []
-
-            for cam_name in ["base_0_rgb", "left_wrist_0_rgb", "right_wrist_0_rgb"]:
-                img = image_dict[cam_name]  # [B, H, W, C] 或 [B, C, H, W]
-                single = img[i]
-
-                single = normalize_to_hwc(single, cam_name)
-                cam_imgs.append(single)
-
-            img_concatenated = torch.cat(cam_imgs, dim=1)  # Concatenate width
-
-            print("wandb image shape:", img_concatenated.shape)
-            # Must be (224, 672, 3)
-
-            images_to_log.append(
-                wandb.Image(img_concatenated.cpu().numpy())
-            )
+            # Images may be [B, H, W, C] or [B, C, H, W]; concatenate all camera views along the width.
+            cam_imgs = [normalize_to_hwc(img[i], cam_name) for cam_name, img in image_dict.items()]
+            img_concatenated = torch.cat(cam_imgs, dim=1)
+            images_to_log.append(wandb.Image(img_concatenated.cpu().numpy()))
 
         wandb.log({"camera_views": images_to_log}, step=0)
 
@@ -598,48 +418,25 @@ def train_loop(config: _config.TrainConfig):
         logging.info("Cleared sample batch and data loader from memory")
 
     # Build model
-
-    # if not isinstance(config.model, omni_vla.models.pi0_config.Pi0Config):
-    #     # Convert dataclass to Pi0Config if needed
-    #     model_cfg = omni_vla.models.pi0_config.Pi0Config(
-    #         dtype=config.pytorch_training_precision,
-    #         action_dim=config.model.action_dim,
-    #         action_horizon=config.model.action_horizon,
-    #         max_token_len=config.model.max_token_len,
-    #         paligemma_variant=getattr(config.model, "paligemma_variant", "gemma_2b"),
-    #         action_expert_variant=getattr(config.model, "action_expert_variant", "gemma_300m"),
-    #         pi05=getattr(config.model, "pi05", False),
-    #     )
-    # else:
-    #     model_cfg = config.model
-    #     # Update dtype to match pytorch_training_precision
-    #     object.__setattr__(model_cfg, "dtype", config.pytorch_training_precision)
-
-    # model = omni_vla.models_pytorch.omni(OmniConfig=model_cfg).to(device)
-
-    torch.cuda.set_device(local_rank)
-    device = torch.device("cuda", local_rank)
+    if torch.cuda.is_available():
+        torch.cuda.set_device(device)
     model_cfg = config.model
-
-    # Load G2VLM config from checkpoint if provided, otherwise use default
-    if config.pytorch_weight_path is not None and os.path.exists(config.pytorch_weight_path):
-        logging.info(f"Loading G2VLM config from checkpoint: {config.pytorch_weight_path}")
-        vlm_config = load_g2vlm_config_from_checkpoint(config.pytorch_weight_path)
-        # Store weight path in config for SpatialVLMWithExpertModel to use
-        vlm_config.weight_path = config.pytorch_weight_path
-    else:
-        logging.info("Using default G2VLM config")
-        vlm_config = G2VLMConfig()
-        vlm_config.weight_path = None
-    
-    # model = omni_vla.models_pytorch.omni.OMNIPytorch(config=model_cfg, g2config=vlm_config).to(device)
-    # g2_model, tokenizer, new_token_ids , vit_image_transform, dino_transform = load_model_and_tokenizer(config.pytorch_weight_path)
-    g2_model_path = config.pytorch_weight_path
-    g2_model_path = '/home/user/robot/model/G2VLM-2B-MoT'
+    if not isinstance(model_cfg, OmniConfig):
+        raise ValueError(
+            f"train_omni.py trains OmniVLA and needs an OmniConfig model; config '{config.name}' uses "
+            f"{type(model_cfg).__name__}. Use scripts/train_pytorch.py for pi0/pi05."
+        )
+    if not resuming and not model_cfg.omni_pretrained_path and not (
+        model_cfg.vlm_pretrained_path and model_cfg.vggt_pretrained_path
+    ):
+        logging.warning(
+            "Neither omni_pretrained_path nor both vlm_pretrained_path and vggt_pretrained_path are set: "
+            "parts of OmniVLA (including the frozen VGGT encoder) will be randomly initialised."
+        )
     model = OmniVLA(config=model_cfg, device=device)
 
     # Load pretrained OmniVLA weights for fine-tuning
-    if hasattr(model_cfg, "omni_pretrained_path") and model_cfg.omni_pretrained_path:
+    if model_cfg.omni_pretrained_path and not resuming:
         ckpt_path = model_cfg.omni_pretrained_path
         if os.path.isdir(ckpt_path):
             ckpt_path = os.path.join(ckpt_path, "model.safetensors")
@@ -653,15 +450,9 @@ def train_loop(config: _config.TrainConfig):
             if unexpected:
                 logging.warning(f"Unexpected keys (first 20): {unexpected[:20]}")
         else:
-            logging.warning(f"Pretrained OmniVLA path {ckpt_path} does not exist! Skipping loading.")
+            raise FileNotFoundError(f"omni_pretrained_path {ckpt_path} does not exist")
 
     model = model.to(device)
-
-
-    for n, p in model.named_parameters():
-        if p.requires_grad:
-            print(n)
-
 
     if hasattr(model, "gradient_checkpointing_enable"):
         enable_gradient_checkpointing = True
@@ -696,8 +487,6 @@ def train_loop(config: _config.TrainConfig):
             static_graph=world_size >= 8,  # Enable for 8+ GPUs
         )
 
-    # Note: G2VLM weights are now loaded automatically in SpatialVLMWithExpertModel.__init__
-    # if g2vlm_weight_path is provided in the config
 
     # Optimizer + learning rate schedule from config
     # omni_warmup_steps = 1_000
@@ -743,12 +532,6 @@ def train_loop(config: _config.TrainConfig):
 
     model.train()
 
-    print("Trainable parameters:")
-
-    for n, p in model.named_parameters():
-        if p.requires_grad:
-            print(n)
-
     start_time = time.time()
     infos = []  # Collect stats over log interval
     if is_main:
@@ -775,10 +558,11 @@ def train_loop(config: _config.TrainConfig):
         else None
     )
 
-    # Print to ensure only expert layers and Proj layers are training
-    for name, param in model.named_parameters():
-        if param.requires_grad:
-            print(f"Training: {name}")
+    # Log trainable parameters to make it easy to check what is frozen.
+    if is_main:
+        for name, param in model.named_parameters():
+            if param.requires_grad:
+                logging.debug(f"Training: {name}")
 
     # Prepare inputs
     # Compatible with single GPU / DDP
@@ -788,14 +572,15 @@ def train_loop(config: _config.TrainConfig):
     total_params = sum(p.numel() for p in model_to_use.parameters())
     trainable_params = sum(p.numel() for p in model_to_use.parameters() if p.requires_grad)
 
-    print(f"\nTotal parameters: {total_params:,}  ({total_params / 1e9:.2f}B)")
-    print(f"Trainable parameters: {trainable_params:,}  ({trainable_params / 1e9:.2f}B)")
+    if is_main:
+        print(f"\nTotal parameters: {total_params:,}  ({total_params / 1e9:.2f}B)")
+        print(f"Trainable parameters: {trainable_params:,}  ({trainable_params / 1e9:.2f}B)")
 
     # Expert module parameters
-    print(f"Reasoning params: {sum(p.numel() for p in model_to_use.reasoning_spatial_expert.reasoning_expert.parameters()) / 1e9:.2f}B")
-    print(f"Spatial params: {sum(p.numel() for p in model_to_use.reasoning_spatial_expert.spatial_expert.parameters()) / 1e9:.2f}B")
-    print(f"Action params: {sum(p.numel() for p in model_to_use.reasoning_spatial_expert.action_expert.parameters()) / 1e9:.2f}B")
-    print(f"Spatial Encoder params: {sum(p.numel() for p in model_to_use.reasoning_spatial_expert.vggt_encoder.parameters()) / 1e9:.2f}B")
+        print(f"Reasoning params: {sum(p.numel() for p in model_to_use.reasoning_spatial_expert.reasoning_expert.parameters()) / 1e9:.2f}B")
+        print(f"Spatial params: {sum(p.numel() for p in model_to_use.reasoning_spatial_expert.spatial_expert.parameters()) / 1e9:.2f}B")
+        print(f"Action params: {sum(p.numel() for p in model_to_use.reasoning_spatial_expert.action_expert.parameters()) / 1e9:.2f}B")
+        print(f"Spatial Encoder params: {sum(p.numel() for p in model_to_use.reasoning_spatial_expert.vggt_encoder.parameters()) / 1e9:.2f}B")
 
 
     while global_step < config.num_train_steps:

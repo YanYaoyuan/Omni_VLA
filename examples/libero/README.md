@@ -63,7 +63,7 @@ uv run --no-sync scripts/serve_policy.py --env LIBERO
 
 ## Results
 
-If you want to reproduce the following numbers, you can evaluate the checkpoint at `gs://omni-vla-assets/checkpoints/pi05_libero/`. This
+If you want to reproduce the following numbers, you can evaluate the checkpoint at `gs://openpi-assets/checkpoints/pi05_libero/`. This
 checkpoint was trained in omni_vla with the `pi05_libero` config.
 
 | Model | Libero Spatial | Libero Object | Libero Goal | Libero 10 | Average |

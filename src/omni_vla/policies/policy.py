@@ -88,24 +88,18 @@ class Policy(BasePolicy):
             sample_kwargs["noise"] = noise
 
         observation = _model.Observation.from_dict(inputs)
-        obs_object = _model.Observation.from_dict(inputs)
         start_time = time.monotonic()
-        # 在调用前把重复的参数 pop 掉
-        # if "device" in sample_kwargs:
-        sample_kwargs.pop("observation", None)
-        sample_kwargs.pop("device", None)
-        sample_kwargs.pop("model", None) # 以防万一
-        # outputs = {
-        #     "state": inputs["state"],
-        #     "actions": self._sample_actions(self._model, device = sample_rng_or_pytorch_device, observation = observation, **sample_kwargs),
-        # }
+        if self._is_pytorch_model:
+            # PyTorch models (PI0Pytorch, OmniVLA) take `device` and `observation` as keyword arguments.
+            actions = self._sample_actions(
+                device=sample_rng_or_pytorch_device, observation=observation, **sample_kwargs
+            )
+        else:
+            # JAX models: sample_actions(rng, observation, ...).
+            actions = self._sample_actions(sample_rng_or_pytorch_device, observation, **sample_kwargs)
         outputs = {
             "state": inputs["state"],
-            "actions": self._sample_actions(
-                observation=obs_object,
-                device=sample_rng_or_pytorch_device,
-                **sample_kwargs
-            ),
+            "actions": actions,
         }
         model_time = time.monotonic() - start_time
         if self._is_pytorch_model:
@@ -122,6 +116,21 @@ class Policy(BasePolicy):
     @property
     def metadata(self) -> dict[str, Any]:
         return self._metadata
+
+    @property
+    def model(self):
+        """The underlying model (used e.g. by RL fine-tuning)."""
+        return self._model
+
+    @property
+    def input_transform(self) -> _transforms.DataTransformFn:
+        """Transforms raw (unbatched) observations into model inputs."""
+        return self._input_transform
+
+    @property
+    def output_transform(self) -> _transforms.DataTransformFn:
+        """Transforms (unbatched) model outputs into environment actions."""
+        return self._output_transform
 
 
 class PolicyRecorder(_base_policy.BasePolicy):

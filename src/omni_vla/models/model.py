@@ -241,11 +241,21 @@ class BaseModelConfig(abc.ABC):
         return nnx.merge(graphdef, state)
 
     def load_pytorch(self, train_config, weight_path: str):
-        logger.info(f"Load PyTorch OmniVLA model from {weight_path}")
-        logger.info(f"train_config: {train_config}")
-        from omni_vla.models_pytorch import omni_vla 
-        # model = pi0_pytorch.PI0Pytorch(config=train_config.model)
-        model = omni_vla.OmniVLA(config=train_config.model, device=torch.device("cuda" if torch.cuda.is_available() else "cpu"))
+        from omni_vla.models_pytorch import omni_config
+
+        model_config = train_config.model
+        if isinstance(model_config, omni_config.OmniConfig):
+            from omni_vla.models_pytorch import omni_vla
+
+            logger.info(f"Loading PyTorch OmniVLA model from {weight_path}")
+            # All weights come from the checkpoint, so skip loading the pretrained VLM/VGGT initialisation.
+            model_config = dataclasses.replace(model_config, vlm_pretrained_path=None, vggt_pretrained_path=None)
+            model = omni_vla.OmniVLA(config=model_config)
+        else:
+            from omni_vla.models_pytorch import pi0_pytorch
+
+            logger.info(f"Loading PyTorch pi0 model from {weight_path}")
+            model = pi0_pytorch.PI0Pytorch(config=model_config)
         safetensors.torch.load_model(model, weight_path)
         return model
 

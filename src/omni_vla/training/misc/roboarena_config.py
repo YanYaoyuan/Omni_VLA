@@ -85,7 +85,7 @@ def get_roboarena_configs():
                 action_dim=8,
                 action_horizon=15,
                 fast_model_tokenizer=_tokenizer.FSQTokenizer,
-                fast_model_tokenizer_kwargs={"fsq_tokenizer_path": "gs://omni-vla-assets/tokenizers/droid_fsq_tokenizer"},
+                fast_model_tokenizer_kwargs={"fsq_tokenizer_path": "gs://openpi-assets/tokenizers/droid_fsq_tokenizer"},
             ),
             data=SimpleDataConfig(
                 assets=AssetsConfig(asset_id="droid"),

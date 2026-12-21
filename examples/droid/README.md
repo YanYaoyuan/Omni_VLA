@@ -15,11 +15,11 @@ This example shows how to run the fine-tuned $\pi_{0.5}$-DROID model on the [DRO
 
 Since the DROID control laptop does not have a powerful GPU, we will start a remote policy server on a different machine with a more powerful GPU and then query it from the DROID control laptop during inference.
 
-1. On a machine with a powerful GPU (~NVIDIA 4090), clone and install the `omni_vla` repository following the instructions in the [README](https://github.com/Physical-Intelligence/omni_vla).
+1. On a machine with a powerful GPU (~NVIDIA 4090), clone and install the `omni_vla` repository following the instructions in the [README](https://github.com/YanYaoyuan/Omni_VLA).
 2. Start the Omni-VLA server via the following command:
 
 ```bash
-uv run --no-sync scripts/serve_policy.py policy:checkpoint --policy.config=pi05_droid --policy.dir=gs://omni-vla-assets/checkpoints/pi05_droid
+uv run --no-sync scripts/serve_policy.py policy:checkpoint --policy.config=pi05_droid --policy.dir=gs://openpi-assets/checkpoints/pi05_droid
 ```
 
 You can also run the equivalent command below:
@@ -60,25 +60,25 @@ We provide configs for running the baseline DROID policies from the [RoboArena](
 
 ```
 # Train from pi0-FAST, using FAST tokenizer
-uv run --no-sync scripts/serve_policy.py policy:checkpoint --policy.config=pi0_fast_droid --policy.dir=gs://omni-vla-assets/checkpoints/pi0_fast_droid
+uv run --no-sync scripts/serve_policy.py policy:checkpoint --policy.config=pi0_fast_droid --policy.dir=gs://openpi-assets/checkpoints/pi0_fast_droid
 
 # Train from pi0, using flow matching
-uv run --no-sync scripts/serve_policy.py policy:checkpoint --policy.config=pi0_droid --policy.dir=gs://omni-vla-assets/checkpoints/pi0_droid
+uv run --no-sync scripts/serve_policy.py policy:checkpoint --policy.config=pi0_droid --policy.dir=gs://openpi-assets/checkpoints/pi0_droid
 
 # Trained from PaliGemma, using RT-2 / OpenVLA style binning tokenizer.
-uv run --no-sync scripts/serve_policy.py policy:checkpoint --policy.config=paligemma_binning_droid --policy.dir=gs://omni-vla-assets/checkpoints/roboarena/paligemma_binning_droid
+uv run --no-sync scripts/serve_policy.py policy:checkpoint --policy.config=paligemma_binning_droid --policy.dir=gs://openpi-assets/checkpoints/roboarena/paligemma_binning_droid
 
 # Trained from PaliGemma, using FAST tokenizer (using universal FAST+ tokenizer).
-uv run --no-sync scripts/serve_policy.py policy:checkpoint --policy.config=paligemma_fast_droid --policy.dir=gs://omni-vla-assets/checkpoints/roboarena/paligemma_fast_droid
+uv run --no-sync scripts/serve_policy.py policy:checkpoint --policy.config=paligemma_fast_droid --policy.dir=gs://openpi-assets/checkpoints/roboarena/paligemma_fast_droid
 
 # Trained from PaliGemma, using FAST tokenizer (tokenizer trained on DROID dataset).
-uv run --no-sync scripts/serve_policy.py policy:checkpoint --policy.config=paligemma_fast_specialist_droid --policy.dir=gs://omni-vla-assets/checkpoints/roboarena/paligemma_fast_specialist_droid
+uv run --no-sync scripts/serve_policy.py policy:checkpoint --policy.config=paligemma_fast_specialist_droid --policy.dir=gs://openpi-assets/checkpoints/roboarena/paligemma_fast_specialist_droid
 
 # Trained from PaliGemma, using FSQ tokenizer.
-uv run --no-sync scripts/serve_policy.py policy:checkpoint --policy.config=paligemma_vq_droid --policy.dir=gs://omni-vla-assets/checkpoints/roboarena/paligemma_vq_droid
+uv run --no-sync scripts/serve_policy.py policy:checkpoint --policy.config=paligemma_vq_droid --policy.dir=gs://openpi-assets/checkpoints/roboarena/paligemma_vq_droid
 
 # pi0-style diffusion / flow VLA, trained on DROID from PaliGemma.
-uv run --no-sync scripts/serve_policy.py policy:checkpoint --policy.config=paligemma_diffusion_droid --policy.dir=gs://omni-vla-assets/checkpoints/roboarena/paligemma_diffusion_droid
+uv run --no-sync scripts/serve_policy.py policy:checkpoint --policy.config=paligemma_diffusion_droid --policy.dir=gs://openpi-assets/checkpoints/roboarena/paligemma_diffusion_droid
 ```
 
 You can find the inference configs in [roboarena_config.py](../../src/omni_vla/training/misc/roboarena_config.py).

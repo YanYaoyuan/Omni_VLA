@@ -1,13 +1,13 @@
 name: Test
+# Upstream openpi ran this on a large self-hosted runner. Trigger it manually here, since the full
+# test suite needs more resources than a standard GitHub-hosted runner reliably provides.
 on:
-  pull_request:
-    branches:
-      - "*"
+  workflow_dispatch:
 
 jobs:
   run_tests:
     name: Run Tests
-    runs-on: omni_vla-verylarge
+    runs-on: ubuntu-latest
     env:
       GIT_LFS_SKIP_SMUDGE: true
     steps:

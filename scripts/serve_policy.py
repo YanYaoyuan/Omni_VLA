@@ -59,23 +59,19 @@ class Args:
 DEFAULT_CHECKPOINT: dict[EnvMode, Checkpoint] = {
     EnvMode.ALOHA: Checkpoint(
         config="pi05_aloha",
-        dir="gs://omni-vla-assets/checkpoints/pi05_base",
+        dir="gs://openpi-assets/checkpoints/pi05_base",
     ),
     EnvMode.ALOHA_SIM: Checkpoint(
         config="pi0_aloha_sim",
-        dir="gs://omni-vla-assets/checkpoints/pi0_aloha_sim",
+        dir="gs://openpi-assets/checkpoints/pi0_aloha_sim",
     ),
     EnvMode.DROID: Checkpoint(
         config="pi05_droid",
-        dir="gs://omni-vla-assets/checkpoints/pi05_droid",
+        dir="gs://openpi-assets/checkpoints/pi05_droid",
     ),
     EnvMode.LIBERO: Checkpoint(
         config="pi05_libero",
-        dir="gs://omni-vla-assets/checkpoints/pi05_libero",
-    ),
-    EnvMode.LIBERO: Checkpoint(
-        config="omni_libero",
-        dir="/root/autodl-tmp/checkpoints/omni_libero/ddp_omni_libero_train_fail/90000",
+        dir="gs://openpi-assets/checkpoints/pi05_libero",
     ),
 }
 
